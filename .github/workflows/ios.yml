@@ -1,0 +1,46 @@
+# iOS: gera o app e envia para o TestFlight. EXIGE conta Apple Developer (US$ 99/ano) e segredos no repositório:
+#   APPLE_TEAM_ID, APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD, APPLE_PROFILE_BASE64 (perfil "App Store"),
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64 (chave da API do App Store Connect).
+# Sem esses segredos o workflow só compila para o Simulador (não instala em iPhone). NÃO foi executado ainda.
+name: iOS
+on: workflow_dispatch
+
+jobs:
+  ios:
+    runs-on: macos-14
+    env:
+      HAS_SIGNING: ${{ secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Qt para o Mac (ferramentas)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: mac, target: desktop, arch: clang_64, dir: '${{ runner.temp }}/qt-host', cache: true }
+      - name: Qt para iOS
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: mac, target: ios, dir: '${{ runner.temp }}/qt-ios', modules: 'qtmultimedia qtimageformats', cache: true }
+      - name: Gerar o projeto Xcode
+        run: |
+          QT_IOS=$(ls -d ${{ runner.temp }}/qt-ios/Qt/6.5.3/ios)
+          QT_HOST=$(ls -d ${{ runner.temp }}/qt-host/Qt/6.5.3/macos)
+          "$QT_IOS/bin/qt-cmake" -S . -B build-ios -G Xcode -DQT_HOST_PATH="$QT_HOST" \
+            -DFLIPPAD_BUILD_TESTS=OFF -DFLIPPAD_BUILD_TOOLS=OFF -DFLIPPAD_WITH_FFMPEG=OFF \
+            ${HAS_SIGNING:+-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }}}
+      - name: Compilar para o Simulador (sem conta Apple)
+        if: env.HAS_SIGNING != 'true'
+        run: xcodebuild -project build-ios/FlipPad.xcodeproj -scheme flippad -configuration Release -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Assinar, arquivar e enviar ao TestFlight
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          echo "${{ secrets.APPLE_CERT_P12_BASE64 }}" | base64 -d > cert.p12
+          security create-keychain -p ci ci.keychain && security default-keychain -s ci.keychain && security unlock-keychain -p ci ci.keychain
+          security import cert.p12 -k ci.keychain -P "${{ secrets.APPLE_CERT_PASSWORD }}" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci ci.keychain
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "${{ secrets.APPLE_PROFILE_BASE64 }}" | base64 -d > ~/Library/MobileDevice/Provisioning\ Profiles/flippad.mobileprovision
+          xcodebuild -project build-ios/FlipPad.xcodeproj -scheme flippad -configuration Release -sdk iphoneos \
+            -archivePath FlipPad.xcarchive archive DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }}
+          printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>method</key><string>app-store</string><key>teamID</key><string>%s</string></dict></plist>' "${{ secrets.APPLE_TEAM_ID }}" > export.plist
+          xcodebuild -exportArchive -archivePath FlipPad.xcarchive -exportOptionsPlist export.plist -exportPath export
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "${{ secrets.ASC_KEY_P8_BASE64 }}" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          xcrun altool --upload-app -f export/*.ipa -t ios --apiKey "${{ secrets.ASC_KEY_ID }}" --apiIssuer "${{ secrets.ASC_ISSUER_ID }}"

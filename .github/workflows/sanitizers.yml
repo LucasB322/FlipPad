@@ -1,0 +1,61 @@
+# Auditoria com sanitizers (AddressSanitizer + UndefinedBehaviorSanitizer + LeakSanitizer, e ThreadSanitizer nas suítes
+# com threads). Só roda quando você pedir: Actions -> "Sanitizers" -> Run workflow. Configuração idêntica à verificada no
+# desenvolvimento (Ubuntu 24.04, GCC 13, Qt 6.4.2); veja docs/medicoes/COMO-REPETIR.md.
+name: Sanitizers
+on:
+  workflow_dispatch:
+
+jobs:
+  asan-ubsan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências de quem compila
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+            qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window \
+            qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtqml qml6-module-qtqml-workerscript \
+            qml6-module-qttest qt6-base-private-dev fonts-dejavu-core libgl-dev libvulkan-dev \
+            qt6-multimedia-dev qt6-image-formats-plugins qml6-module-qtquick-dialogs qml6-module-qtquick-controls \
+            qml6-module-qtquick-templates qml6-module-qt-labs-folderlistmodel \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            ffmpeg mediainfo python3-pil
+      - name: Compilar com ASan + UBSan
+        run: |
+          cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFLIPPAD_BUILD_TOOLS=OFF \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined -g -O1" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build-asan
+      - name: Testes
+        run: |
+          cd build-asan
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1 LSAN_OPTIONS=suppressions=$PWD/../tests/lsan.supp \
+            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ctest --timeout 250 --output-on-failure
+
+  tsan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências de quem compila
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+            qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window \
+            qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtqml qml6-module-qtqml-workerscript \
+            qml6-module-qttest qt6-base-private-dev fonts-dejavu-core libgl-dev libvulkan-dev \
+            qt6-multimedia-dev qt6-image-formats-plugins qml6-module-qtquick-dialogs qml6-module-qtquick-controls \
+            qml6-module-qtquick-templates qml6-module-qt-labs-folderlistmodel \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            ffmpeg mediainfo python3-pil
+      - name: Compilar com ThreadSanitizer
+        run: |
+          cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DFLIPPAD_BUILD_TOOLS=OFF \
+            -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g -O1" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread"
+          cmake --build build-tsan --target tst_content tst_cache tst_prefetch tst_drawing tst_rendering tst_editor tst_stress tst_exportpipeline tst_exportwindow
+      - name: Testes com threads (o Qt do sistema não é instrumentado, então ignora acessos de bibliotecas sem instrumentação)
+        run: |
+          cd build-tsan
+          export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software TSAN_OPTIONS="halt_on_error=1 ignore_noninstrumented_modules=1"
+          for t in tst_content tst_cache tst_prefetch tst_drawing tst_rendering tst_editor tst_stress tst_exportpipeline tst_exportwindow; do ./tests/$t; done

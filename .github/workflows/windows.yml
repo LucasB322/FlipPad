@@ -1,0 +1,42 @@
+# Testes automatizados no Windows (MSVC + Qt 6.5.3). Só roda quando você pedir:
+# aba Actions -> "Windows (testes)" -> Run workflow. O pacote para usuários é gerado pelo workflow "Release".
+name: Windows (testes)
+on:
+  workflow_dispatch:
+
+jobs:
+  testes:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: windows, target: desktop, arch: win64_msvc2019_64, modules: 'qtmultimedia qtimageformats', cache: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: FFmpeg LGPL (bibliotecas compartilhadas)
+        shell: pwsh
+        run: |
+          $zip = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dist
+          $root = (Get-ChildItem ffmpeg-dist -Directory | Select-Object -First 1).FullName
+          "FFMPEG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Compilar
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug "-DFFMPEG_ROOT=$env:FFMPEG_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw "falha ao configurar o CMake (código $LASTEXITCODE)" }
+          cmake --build build -- -k 0 2>&1 | Tee-Object -FilePath build-log.txt
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '===== RESUMO DOS ERROS (copie daqui) ====='
+            Select-String -Path build-log.txt -Pattern 'error|FAILED' | Select-Object -First 40 | ForEach-Object { Write-Host $_.Line }
+            throw "falha ao compilar (código $LASTEXITCODE)"
+          }
+      - name: Testes
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_QUICK_BACKEND = 'software'
+          Set-Location build
+          ctest --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "testes falharam" }

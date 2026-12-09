@@ -1,0 +1,3 @@
+P1 reprodução fria  (1ª passada): média 83.18 · p50 77.52 · p95 105.83 · máx 121.65 ms | cache: 127 rasters, 37.3 MiB | RSS +85.1 MiB
+P2 reprodução 2ª passada: média 0.44 · p50 0.43 · p95 0.55 · máx 0.87 ms | refações acumuladas: 127
+N 2000 saltos aleatórios (onion ligado): média 0.58 · p50 0.58 · p95 0.64 · máx 0.88 ms

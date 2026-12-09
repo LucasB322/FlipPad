@@ -1,0 +1,8 @@
+== FlipPad interface completa | 100 quadros, 20 traços/célula | janela 1180x720 | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor @ 2.10GHz | núcleos: 1 | Qt 6.4.2 | plataforma offscreen | backend Qt Quick: software | pré-carga ligada ==
+M interface carregada: RSS +60 MiB sobre o início (projeto de 100 quadros + QML)
+L caneta -> imagem (237 amostras em 3 traços; 0 sem quadro em 500 ms): média 5.28 · p50 5.26 · p95 5.42 · máx 5.67 ms (n=237)
+L evento -> motor (despacho + addSample, sem desenhar): média 0.11 · p50 0.10 · p95 0.16 · máx 0.21 ms (n=237)
+L soltar a caneta (fechar o traço: conteúdo novo, histórico, raster): média 1.32 · p50 1.28 · p95 1.28 · máx 1.46 ms (n=3)
+F 12 fps (período 83.3 ms): quadros avançados 47 em 3.9 s = 11.9 fps efetivos | imagens desenhadas 275 (69.7/s) | intervalo entre quadros: média 83.31 · p50 83.25 · p95 86.67 · máx 87.78 ms (n=46) | ticks pulados pelo relógio: 0
+F 24 fps (período 41.7 ms): quadros avançados 91 em 3.8 s = 23.9 fps efetivos | imagens desenhadas 300 (78.7/s) | intervalo entre quadros: média 41.66 · p50 41.58 · p95 42.59 · máx 43.56 ms (n=90) | ticks pulados pelo relógio: 0
+M ao final: RSS +340 MiB sobre o início

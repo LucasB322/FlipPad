@@ -1,0 +1,789 @@
+#include "app/BrushController.h"
+
+#include <cmath>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
+
+#include "app/StageController.h"
+#include "rendering/DrawingCanvasItem.h"
+
+namespace flippad {
+
+namespace {
+using Scale = SliderControl::Scale;
+using Format = SliderControl::Format;
+
+struct ParamSpec {
+    const char* key;
+    const char* label;
+    double from, to;
+    Format format;
+};
+// Ajustes básicos do pincel atual (os mesmos campos do arquivo .flipbrush).
+const ParamSpec kPaintParams[] = {
+    {"hardness", "Dureza", 0, 1, Format::Percent},
+    {"spacing", "Espaçamento", 0.02, 0.6, Format::Percent},
+    {"stabilization", "Estabilização", 0, 1, Format::Percent},
+    {"pressureSize", "Pressão → tamanho", 0, 1, Format::Percent},
+    {"pressureOpacity", "Pressão → opacidade", 0, 1, Format::Percent},
+    {"tiltSize", "Inclinação → tamanho", 0, 2, Format::Percent},
+    {"grain", "Textura de papel", 0, 1, Format::Percent},
+    {"roundness", "Arredondamento", 0.05, 1, Format::Percent},
+    {"angle", "Ângulo", 0, 180, Format::Degrees},
+};
+
+double readParam(const BrushPreset& p, const QString& key)
+{
+    const BrushSettings& b = p.settings;
+    if (key == QLatin1String("hardness"))
+        return b.hardness;
+    if (key == QLatin1String("spacing"))
+        return b.spacing;
+    if (key == QLatin1String("stabilization"))
+        return p.stabilization;
+    if (key == QLatin1String("pressureSize"))
+        return b.pressureSize;
+    if (key == QLatin1String("pressureOpacity"))
+        return b.pressureOpacity;
+    if (key == QLatin1String("tiltSize"))
+        return b.tiltSize;
+    if (key == QLatin1String("grain"))
+        return b.grain;
+    if (key == QLatin1String("roundness"))
+        return b.roundness;
+    return b.angle;
+}
+
+void writeParam(BrushSettings& b, float& stabilization, const QString& key, double v)
+{
+    const float f = float(v);
+    if (key == QLatin1String("hardness"))
+        b.hardness = f;
+    else if (key == QLatin1String("spacing"))
+        b.spacing = f;
+    else if (key == QLatin1String("stabilization"))
+        stabilization = f;
+    else if (key == QLatin1String("pressureSize"))
+        b.pressureSize = f;
+    else if (key == QLatin1String("pressureOpacity"))
+        b.pressureOpacity = f;
+    else if (key == QLatin1String("tiltSize"))
+        b.tiltSize = f;
+    else if (key == QLatin1String("grain"))
+        b.grain = f;
+    else if (key == QLatin1String("roundness"))
+        b.roundness = f;
+    else if (key == QLatin1String("angle"))
+        b.angle = f;
+}
+
+QVariantMap presetMap(const BrushPreset& p, bool favorite)
+{
+    return QVariantMap{{"id", p.id},
+                       {"name", p.name},
+                       {"category", p.category},
+                       {"favorite", favorite},
+                       {"custom", !p.builtin},
+                       {"smudge", p.kind == BrushPreset::Kind::Smudge},
+                       {"size", double(p.settings.width)}};
+}
+} // namespace
+
+BrushController::BrushController(EditorController* editor, StageController* stage, const QString& dataDir, QObject* parent)
+    : QObject(parent)
+    , editor_(editor)
+    , stage_(stage)
+    , size_(std::make_unique<SliderControl>("size", tr("Tamanho"), 1, BrushSettings::kMaxUiWidth, Scale::Logarithmic, Format::Pixels))
+    , opacity_(std::make_unique<SliderControl>("opacity", tr("Opacidade"), 0.01, 1, Scale::Linear, Format::Percent))
+    , strength_(std::make_unique<SliderControl>("strength", tr("Intensidade"), 0, 1, Scale::Linear, Format::Percent))
+    , satControl_(std::make_unique<SliderControl>("saturation", tr("Saturação"), 0, 1, Scale::Linear, Format::Percent))
+    , valControl_(std::make_unique<SliderControl>("brightness", tr("Brilho"), 0, 1, Scale::Linear, Format::Percent))
+{
+    if (dataDir.isEmpty()) {
+        dataDir_ = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/pinceis");
+        const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        exchangeFolder_ = (docs.isEmpty() ? dataDir_ : docs + QStringLiteral("/FlipPad")) + QStringLiteral("/Pincéis");
+    } else {
+        dataDir_ = dataDir;
+        exchangeFolder_ = dataDir + QStringLiteral("/troca");
+    }
+    QDir().mkpath(dataDir_);
+    QString ignored;
+    if (QFile::exists(dataDir_ + QStringLiteral("/biblioteca.json")) &&
+        !library_.loadFile(dataDir_ + QStringLiteral("/biblioteca.json"), &ignored))
+        setStatus(tr("A biblioteca de pincéis salva estava inválida; os pincéis padrão foram carregados (%1).").arg(ignored));
+    QFile colorsFile(dataDir_ + QStringLiteral("/cores.json"));
+    if (colorsFile.open(QIODevice::ReadOnly))
+        colors_.load(colorsFile.readAll(), &ignored);
+
+    paint_.presetId = BrushLibrary::defaultPaintId();
+    erase_.presetId = BrushLibrary::defaultPaintId();
+    erase_.size = 20;
+    smudge_.presetId = BrushLibrary::defaultSmudgeId();
+    if (const BrushPreset* p = library_.find(paint_.presetId))
+        paint_.size = p->settings.width;
+    if (const BrushPreset* p = library_.find(smudge_.presetId)) {
+        smudge_.size = p->settings.width;
+        smudge_.strength = p->settings.strength;
+    }
+    color_ = editor_->brushColor();
+    loadState();
+
+    connect(size_.get(), &SliderControl::edited, this, [this](double v) {
+        if (loadingControls_)
+            return;
+        state(tool_).size = v;
+        apply();
+        persistState();
+    });
+    connect(opacity_.get(), &SliderControl::edited, this, [this](double v) {
+        if (loadingControls_)
+            return;
+        state(tool_).opacity = v;
+        apply();
+        persistState();
+    });
+    connect(strength_.get(), &SliderControl::edited, this, [this](double v) {
+        if (loadingControls_)
+            return;
+        smudge_.strength = v;
+        apply();
+        persistState();
+    });
+    connect(satControl_.get(), &SliderControl::edited, this, [this](double v) { setHsv(hue_, v, value_); });
+    connect(valControl_.get(), &SliderControl::edited, this, [this](double v) { setHsv(hue_, saturation_, v); });
+    connect(editor_, &EditorController::sessionChanged, this, &BrushController::onSessionChanged);
+    connect(stage_->viewport(), &StageViewport::pickRequested, this, &BrushController::onPicked);
+    stage_->setBrushController(this);
+
+    setColor(color_);
+    loadToolIntoControls();
+    rebuildParamControls();
+    onSessionChanged();
+}
+
+BrushController::~BrushController()
+{
+    if (stage_)
+        stage_->setBrushController(nullptr);
+}
+
+// ------------------------------------------------------------------------------------------------------- ferramentas
+BrushController::ToolState& BrushController::state(Tool t)
+{
+    return t == Tool::Erase ? erase_ : t == Tool::Smudge ? smudge_ : paint_;
+}
+
+const BrushController::ToolState& BrushController::state(Tool t) const
+{
+    return t == Tool::Erase ? erase_ : t == Tool::Smudge ? smudge_ : paint_;
+}
+
+QString BrushController::activeTool() const
+{
+    return tool_ == Tool::Erase ? QStringLiteral("erase") : tool_ == Tool::Smudge ? QStringLiteral("smudge") : QStringLiteral("paint");
+}
+
+QString BrushController::toolName() const
+{
+    return tool_ == Tool::Erase ? QStringLiteral("eraser") : tool_ == Tool::Smudge ? QStringLiteral("smudge") : QStringLiteral("pencil");
+}
+
+void BrushController::setActiveTool(const QString& tool)
+{
+    Tool next;
+    if (tool == QLatin1String("paint") || tool == QLatin1String("pencil"))
+        next = Tool::Paint;
+    else if (tool == QLatin1String("erase") || tool == QLatin1String("eraser"))
+        next = Tool::Erase;
+    else if (tool == QLatin1String("smudge"))
+        next = Tool::Smudge;
+    else
+        return;
+    if (next == tool_)
+        return;
+    tool_ = next;
+    loadToolIntoControls(); // os controles passam a mostrar o tamanho/opacidade DESTA ferramenta
+    rebuildParamControls();
+    apply();
+    persistState();
+    emit toolChanged();
+    emit presetChanged();
+}
+
+void BrushController::setEraserLinked(bool linked)
+{
+    if (linked == eraserLinked_)
+        return;
+    eraserLinked_ = linked;
+    if (!linked)
+        erase_.presetId = paint_.presetId;
+    rebuildParamControls();
+    apply();
+    persistState();
+    emit toolChanged();
+    emit presetChanged();
+}
+
+const BrushPreset* BrushController::presetFor(Tool t) const
+{
+    const QString id = (t == Tool::Erase && eraserLinked_) ? paint_.presetId : state(t).presetId;
+    const BrushPreset* p = library_.find(id);
+    if (!p) // apagado ou de uma biblioteca antiga: volta ao padrão
+        p = library_.find(t == Tool::Smudge ? BrushLibrary::defaultSmudgeId() : BrushLibrary::defaultPaintId());
+    return p;
+}
+
+void BrushController::loadToolIntoControls()
+{
+    loadingControls_ = true;
+    size_->setValue(state(tool_).size);
+    opacity_->setValue(state(tool_).opacity);
+    strength_->setValue(smudge_.strength);
+    loadingControls_ = false;
+}
+
+void BrushController::apply()
+{
+    const BrushPreset* preset = presetFor(tool_);
+    if (!preset || !editor_->engine())
+        return;
+    BrushSettings b = preset->settings;
+    b.width = float(qBound(1.0, state(tool_).size, double(BrushSettings::kMaxUiWidth)));
+    b.opacity = float(qBound(0.01, state(tool_).opacity, 1.0));
+    b.color = QColor::fromRgba(color_.rgba());
+    b.tool = tool_ == Tool::Erase ? ToolType::Eraser : tool_ == Tool::Smudge ? ToolType::Smudge : ToolType::Brush;
+    if (tool_ == Tool::Smudge) {
+        b.engine = BrushEngine::Dab;
+        b.strength = float(smudge_.strength);
+    }
+    applying_ = true;
+    editor_->engine()->setBrush(b);
+    editor_->engine()->setStabilization(preset->stabilization);
+    applying_ = false;
+}
+
+void BrushController::onEngineBrushChanged()
+{
+    if (applying_)
+        return;
+    // Alguém mudou o pincel pelo caminho antigo (EditorController: cor, espessura, borracha). Os controles acompanham.
+    const BrushSettings& b = editor_->engine()->brush();
+    if (b.color.isValid() && b.color.rgba() != color_.rgba())
+        setColor(b.color);
+    const Tool asked = b.tool == ToolType::Eraser ? Tool::Erase : b.tool == ToolType::Smudge ? Tool::Smudge : Tool::Paint;
+    if (asked != tool_) {
+        tool_ = asked;
+        loadToolIntoControls();
+        rebuildParamControls();
+        emit toolChanged();
+        emit presetChanged();
+    }
+    if (std::abs(b.width - state(tool_).size) > 0.001) {
+        state(tool_).size = b.width;
+        loadToolIntoControls();
+    }
+    apply(); // completa o pincel (formato, opacidade...) sem perder o que veio do caminho antigo
+}
+
+void BrushController::onSessionChanged()
+{
+    for (const QMetaObject::Connection& c : std::as_const(sessionConnections_))
+        disconnect(c);
+    sessionConnections_.clear();
+    DrawingEngine* engine = editor_->engine();
+    sessionConnections_ << connect(engine, &DrawingEngine::brushChanged, this, &BrushController::onEngineBrushChanged);
+    sessionConnections_ << connect(engine, &DrawingEngine::strokeFinished, this,
+                                   [this](quint64, quint64, const CelPtr&, const CelPtr& after) {
+                                       if (!after || after->strokes().isEmpty())
+                                           return;
+                                       const Stroke& s = after->strokes().constLast();
+                                       if ((s.brush.tool == ToolType::Brush || s.brush.tool == ToolType::Fill) && colors_.pushRecent(s.brush.color)) {
+                                           emit colorsChanged(); // cores recentes: as que foram usadas no desenho
+                                           persistColors();
+                                       }
+                                   });
+    apply();
+}
+
+// ------------------------------------------------------------------------------------------------------- biblioteca
+QString BrushController::presetId() const
+{
+    const BrushPreset* p = presetFor(tool_);
+    return p ? p->id : QString();
+}
+
+QString BrushController::presetName() const
+{
+    const BrushPreset* p = presetFor(tool_);
+    return p ? p->name : QString();
+}
+
+bool BrushController::presetIsCustom() const
+{
+    const BrushPreset* p = presetFor(tool_);
+    return p && !p->builtin;
+}
+
+QStringList BrushController::categories() const
+{
+    return QStringList{tr("Favoritos")} + library_.categories();
+}
+
+QVariantList BrushController::presetsIn(const QString& category) const
+{
+    QVariantList out;
+    const QList<BrushPreset> list = category == tr("Favoritos") ? library_.favorites() : library_.inCategory(category);
+    for (const BrushPreset& p : list) {
+        // a mistura só usa pincéis de mistura; pintar e apagar, os de pintura
+        const bool fits = (tool_ == Tool::Smudge) == (p.kind == BrushPreset::Kind::Smudge);
+        QVariantMap m = presetMap(p, library_.isFavorite(p.id));
+        m.insert("usable", fits);
+        m.insert("selected", p.id == presetId());
+        out << m;
+    }
+    return out;
+}
+
+void BrushController::selectPreset(const QString& id)
+{
+    const BrushPreset* p = library_.find(id);
+    if (!p)
+        return;
+    Tool target = tool_;
+    if (p->kind == BrushPreset::Kind::Smudge)
+        target = Tool::Smudge;
+    else if (tool_ == Tool::Smudge)
+        target = Tool::Paint;
+    if (target == Tool::Erase && eraserLinked_)
+        eraserLinked_ = false; // escolher um pincel para a borracha desliga o vínculo com o pincel de pintura
+    ToolState& s = state(target);
+    s.presetId = id;
+    s.size = p->settings.width;   // cada predefinição traz o seu tamanho e opacidade iniciais
+    if (target != Tool::Erase)
+        s.opacity = p->settings.opacity;
+    if (target == Tool::Smudge)
+        s.strength = p->settings.strength;
+    if (target != tool_) {
+        tool_ = target;
+        emit toolChanged();
+    }
+    loadToolIntoControls();
+    rebuildParamControls();
+    apply();
+    persistState();
+    emit presetChanged();
+    emit libraryChanged();
+    if (stage_)
+        stage_->selectTool(toolName());
+}
+
+void BrushController::toggleFavorite(const QString& id)
+{
+    if (library_.setFavorite(id, !library_.isFavorite(id))) {
+        ++revision_;
+        persistLibrary();
+        emit libraryChanged();
+    }
+}
+
+QString BrushController::saveAsNewPreset(const QString& name)
+{
+    const BrushPreset* base = presetFor(tool_);
+    if (!base)
+        return {};
+    BrushSettings s = base->settings;
+    s.width = float(state(tool_).size);
+    s.opacity = float(state(tool_).opacity);
+    if (tool_ == Tool::Smudge)
+        s.strength = float(smudge_.strength);
+    const QString id = library_.createCustom(name.trimmed().isEmpty() ? base->name : name, base->kind, s, base->stabilization);
+    ++revision_;
+    persistLibrary();
+    emit libraryChanged();
+    selectPreset(id);
+    setStatus(tr("Pincel \"%1\" criado em %2.").arg(library_.find(id)->name, BrushLibrary::kCustomCategory));
+    return id;
+}
+
+bool BrushController::deletePreset(const QString& id)
+{
+    const BrushPreset* p = library_.find(id);
+    if (!p || p->builtin)
+        return false;
+    const QString name = p->name;
+    library_.remove(id);
+    ++revision_;
+    persistLibrary();
+    rebuildParamControls();
+    apply();
+    emit libraryChanged();
+    emit presetChanged();
+    setStatus(tr("Pincel \"%1\" apagado.").arg(name));
+    return true;
+}
+
+void BrushController::restoreDefaults()
+{
+    library_.restoreDefaults();
+    ++revision_;
+    persistLibrary();
+    rebuildParamControls();
+    apply();
+    emit libraryChanged();
+    emit presetChanged();
+    setStatus(tr("Pincéis padrão restaurados (os seus pincéis personalizados foram mantidos)."));
+}
+
+bool BrushController::exportPresets(const QStringList& ids, const QString& fileName)
+{
+    QDir().mkpath(exchangeFolder_);
+    QString name = fileName.trimmed().isEmpty() ? QStringLiteral("pinceis") : fileName.trimmed();
+    for (QChar& c : name)
+        if (!(c.isLetterOrNumber() || c == QLatin1Char(' ') || c == QLatin1Char('-') || c == QLatin1Char('_')))
+            c = QLatin1Char('_');
+    const QString path = QDir(exchangeFolder_).filePath(name + QStringLiteral(".flipbrush"));
+    QString error;
+    if (!library_.exportFile(path, ids, &error)) {
+        setStatus(tr("Não foi possível exportar: %1").arg(error));
+        return false;
+    }
+    setStatus(tr("%n pincel(is) exportado(s) para %1", nullptr, int(ids.size())).arg(QDir::toNativeSeparators(path)));
+    return true;
+}
+
+bool BrushController::exportCurrent()
+{
+    return exportPresets({presetId()}, presetName());
+}
+
+bool BrushController::exportFavorites()
+{
+    QStringList ids;
+    for (const BrushPreset& p : library_.favorites())
+        ids << p.id;
+    return exportPresets(ids, QStringLiteral("favoritos"));
+}
+
+QStringList BrushController::importableFiles() const
+{
+    QStringList out;
+    for (const QFileInfo& f : QDir(exchangeFolder_).entryInfoList({QStringLiteral("*.flipbrush")}, QDir::Files, QDir::Name))
+        out << f.absoluteFilePath();
+    return out;
+}
+
+int BrushController::importFile(const QString& path)
+{
+    QString error;
+    const QStringList created = library_.importFile(path, &error);
+    if (created.isEmpty()) {
+        setStatus(tr("Não foi possível importar %1: %2").arg(QFileInfo(path).fileName(), error));
+        return 0;
+    }
+    ++revision_;
+    persistLibrary();
+    emit libraryChanged();
+    setStatus(tr("%n pincel(is) importado(s) para \"%1\".", nullptr, int(created.size())).arg(BrushLibrary::kCustomCategory));
+    return int(created.size());
+}
+
+void BrushController::rebuildParamControls()
+{
+    // Os controles antigos podem estar em uso pelo QML até ele receber `presetChanged`: apagar depois, não agora.
+    for (auto& c : params_)
+        c.release()->deleteLater();
+    params_.clear();
+    const BrushPreset* p = presetFor(tool_);
+    if (!p)
+        return;
+    for (const ParamSpec& spec : kPaintParams) {
+        if (p->settings.engine == BrushEngine::Classic && QLatin1String(spec.key) != QLatin1String("stabilization") &&
+            QLatin1String(spec.key) != QLatin1String("pressureSize"))
+            continue; // o motor clássico só usa estes dois
+        auto control = std::make_unique<SliderControl>(QString::fromLatin1(spec.key), tr(spec.label), spec.from, spec.to, Scale::Linear,
+                                                       spec.format);
+        control->setValue(readParam(*p, control->key()));
+        connect(control.get(), &SliderControl::edited, this, [this, key = control->key()](double v) {
+            const BrushPreset* current = presetFor(tool_);
+            if (!current)
+                return;
+            BrushSettings s = current->settings;
+            float stab = current->stabilization;
+            writeParam(s, stab, key, v);
+            if (library_.update(current->id, s, stab)) { // o ajuste fica guardado na biblioteca
+                apply();
+                persistLibrary();
+            }
+        });
+        params_.push_back(std::move(control));
+    }
+}
+
+QVariantList BrushController::paramControls() const
+{
+    QVariantList out;
+    for (const auto& c : params_)
+        out << QVariant::fromValue(static_cast<QObject*>(c.get()));
+    return out;
+}
+
+// ------------------------------------------------------------------------------------------------------- cores
+QString BrushController::hex() const
+{
+    return color_.alpha() == 255 ? color_.name(QColor::HexRgb).toUpper() : color_.name(QColor::HexArgb).toUpper();
+}
+
+void BrushController::setColor(const QColor& color)
+{
+    if (!color.isValid())
+        return;
+    const QColor c = QColor::fromRgba(color.rgba());
+    const bool same = c.rgba() == color_.rgba();
+    if (!same)
+        previousColor_ = color_;
+    color_ = c;
+    float h, s, v;
+    c.getHsvF(&h, &s, &v);
+    if (h >= 0) // cinzas não têm matiz: mantém a anterior (o anel não "pula")
+        hue_ = h;
+    saturation_ = s;
+    value_ = v;
+    satControl_->setValue(saturation_);
+    valControl_->setValue(value_);
+    if (!same) {
+        apply();
+        persistState();
+    }
+    emit colorChanged();
+}
+
+void BrushController::setHsv(double hue, double saturation, double value)
+{
+    if (!std::isfinite(hue) || !std::isfinite(saturation) || !std::isfinite(value))
+        return;
+    hue = hue - std::floor(hue);
+    const QColor c = QColor::fromHsvF(float(hue), float(qBound(0.0, saturation, 1.0)), float(qBound(0.0, value, 1.0)), color_.alphaF());
+    const QColor rgb = QColor::fromRgba(c.rgba());
+    if (rgb.rgba() != color_.rgba())
+        previousColor_ = color_;
+    color_ = rgb;
+    hue_ = hue; // a matiz pedida vale mesmo quando a cor é cinza
+    saturation_ = qBound(0.0, saturation, 1.0);
+    value_ = qBound(0.0, value, 1.0);
+    satControl_->setValue(saturation_);
+    valControl_->setValue(value_);
+    apply();
+    persistState();
+    emit colorChanged();
+}
+
+bool BrushController::setHex(const QString& hex)
+{
+    QString h = hex.trimmed();
+    if (!h.startsWith(QLatin1Char('#')))
+        h.prepend(QLatin1Char('#'));
+    const QColor c(h);
+    if (!c.isValid() || (h.size() != 7 && h.size() != 9))
+        return false;
+    setColor(c);
+    return true;
+}
+
+QVariantList BrushController::recentColors() const
+{
+    QVariantList out;
+    for (const QColor& c : colors_.recent())
+        out << c;
+    return out;
+}
+
+QVariantList BrushController::palettes() const
+{
+    QVariantList out;
+    for (const ColorPalette& p : colors_.palettes()) {
+        QVariantList colors;
+        for (const QColor& c : p.colors)
+            colors << c;
+        out << QVariantMap{{"name", p.name}, {"colors", colors}};
+    }
+    return out;
+}
+
+void BrushController::addColorToPalette(int palette)
+{
+    if (colors_.addColor(palette, color_)) {
+        persistColors();
+        emit colorsChanged();
+    }
+}
+
+void BrushController::removeColorFromPalette(int palette, int colorIndex)
+{
+    if (colors_.removeColor(palette, colorIndex)) {
+        persistColors();
+        emit colorsChanged();
+    }
+}
+
+int BrushController::createPalette(const QString& name)
+{
+    const int index = colors_.addPalette(name);
+    if (index >= 0) {
+        persistColors();
+        emit colorsChanged();
+    }
+    return index;
+}
+
+void BrushController::deletePalette(int palette)
+{
+    if (colors_.removePalette(palette)) {
+        persistColors();
+        emit colorsChanged();
+    }
+}
+
+void BrushController::startEyedropper()
+{
+    if (stage_) {
+        pickReturnTool_ = stage_->tool() == QLatin1String("eyedropper") ? toolName() : stage_->tool();
+        stage_->selectTool(QStringLiteral("eyedropper"));
+    }
+}
+
+void BrushController::onPicked(QPointF stagePoint, bool finished)
+{
+    // Conta-gotas: a cor VISÍVEL (camadas compostas, papel no Stage). No Backstage vazio não há cor: nada muda.
+    const QColor c = editor_->renderer()->sampleColor(stagePoint, true);
+    if (c.alpha() > 0)
+        setColor(c);
+    if (finished && stage_) {
+        const QString back = pickReturnTool_.isEmpty() || pickReturnTool_ == QLatin1String("eyedropper") ? toolName() : pickReturnTool_;
+        pickReturnTool_.clear();
+        stage_->selectTool(back); // volta para a ferramenta de antes
+    }
+}
+
+bool BrushController::dropColor(QPointF scenePos, const QColor& color)
+{
+    auto* item = qobject_cast<DrawingCanvasItem*>(canvas_.data());
+    setColorDragActive(false);
+    if (!item || !color.isValid())
+        return false;
+    const QPointF local = item->mapFromScene(scenePos);
+    if (!item->contains(local))
+        return false;
+    if (editor_->isBusy() || editor_->isPlaying())
+        return false;
+    const bool ok = editor_->engine()->fillAt(item->toCanvas(local), color);
+    if (ok)
+        setColor(color);
+    else
+        setStatus(tr("Nada para preencher aqui (ou a camada está bloqueada/oculta)."));
+    return ok;
+}
+
+void BrushController::setColorDragActive(bool active)
+{
+    if (active == colorDrag_)
+        return;
+    colorDrag_ = active;
+    emit colorDragChanged();
+}
+
+QObject* BrushController::canvas() const
+{
+    return canvas_.data();
+}
+
+void BrushController::setCanvas(QObject* canvas)
+{
+    auto* item = qobject_cast<QQuickItem*>(canvas);
+    if (item == canvas_.data())
+        return;
+    canvas_ = item;
+    emit canvasChanged();
+}
+
+// ------------------------------------------------------------------------------------------------------- persistência
+void BrushController::setStatus(const QString& text)
+{
+    status_ = text;
+    emit statusChanged();
+}
+
+void BrushController::persistLibrary()
+{
+    QString error;
+    if (!library_.saveFile(dataDir_ + QStringLiteral("/biblioteca.json"), &error))
+        setStatus(tr("Não foi possível guardar a biblioteca de pincéis: %1").arg(error));
+}
+
+void BrushController::persistColors()
+{
+    QSaveFile f(dataDir_ + QStringLiteral("/cores.json"));
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(colors_.serialize());
+        f.commit();
+    }
+}
+
+void BrushController::persistState()
+{
+    if (loadingControls_)
+        return;
+    const auto toolJson = [](const ToolState& s) {
+        return QJsonObject{{"preset", s.presetId}, {"size", s.size}, {"opacity", s.opacity}, {"strength", s.strength}};
+    };
+    const QJsonObject root{{"paint", toolJson(paint_)},
+                           {"erase", toolJson(erase_)},
+                           {"smudge", toolJson(smudge_)},
+                           {"tool", activeTool()},
+                           {"eraserLinked", eraserLinked_},
+                           {"color", color_.name(QColor::HexArgb)}};
+    QSaveFile f(dataDir_ + QStringLiteral("/ferramentas.json"));
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        f.commit();
+    }
+}
+
+void BrushController::loadState()
+{
+    QFile f(dataDir_ + QStringLiteral("/ferramentas.json"));
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject root = QJsonDocument::fromJson(f.read(64 * 1024)).object();
+    const auto read = [this](const QJsonObject& o, ToolState& s) {
+        const QString id = o.value(QLatin1String("preset")).toString();
+        if (library_.find(id))
+            s.presetId = id;
+        const double size = o.value(QLatin1String("size")).toDouble(s.size);
+        const double opacity = o.value(QLatin1String("opacity")).toDouble(s.opacity);
+        const double strength = o.value(QLatin1String("strength")).toDouble(s.strength);
+        if (std::isfinite(size))
+            s.size = qBound(1.0, size, double(BrushSettings::kMaxUiWidth));
+        if (std::isfinite(opacity))
+            s.opacity = qBound(0.01, opacity, 1.0);
+        if (std::isfinite(strength))
+            s.strength = qBound(0.0, strength, 1.0);
+    };
+    read(root.value(QLatin1String("paint")).toObject(), paint_);
+    read(root.value(QLatin1String("erase")).toObject(), erase_);
+    read(root.value(QLatin1String("smudge")).toObject(), smudge_);
+    eraserLinked_ = root.value(QLatin1String("eraserLinked")).toBool(true);
+    const QString tool = root.value(QLatin1String("tool")).toString();
+    tool_ = tool == QLatin1String("erase") ? Tool::Erase : tool == QLatin1String("smudge") ? Tool::Smudge : Tool::Paint;
+    const QColor c(root.value(QLatin1String("color")).toString());
+    if (c.isValid())
+        color_ = c;
+}
+
+} // namespace flippad

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlipPad 3D — baixar e usar</title>
+<style>
+  :root { --creme:#F7F2E4; --laranja:#FFA11A; --azul:#2F8BFF; --tinta:#2B2B2B; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Roboto, sans-serif; background:var(--creme); color:var(--tinta);
+         background-image: linear-gradient(#dfeaf5 1px, transparent 1px), linear-gradient(90deg,#dfeaf5 1px, transparent 1px);
+         background-size: 32px 32px; }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { font-size: 2.2rem; margin: 0 0 4px; } h1 span { background:var(--laranja); border-radius:8px; padding:0 8px; font-size:1.2rem; vertical-align: middle; }
+  p.sub { margin: 0 0 28px; opacity:.75; }
+  .principal { display:block; text-align:center; background:var(--azul); color:#fff; text-decoration:none; font-size:1.4rem;
+               font-weight:700; padding:22px 16px; border-radius:20px; box-shadow:0 6px 0 #1b64c4; }
+  .principal small { display:block; font-weight:400; font-size:.9rem; opacity:.9; margin-top:4px; }
+  .principal:active { transform: translateY(3px); box-shadow:0 3px 0 #1b64c4; }
+  ol { background:#fff; border-radius:16px; padding:18px 18px 18px 44px; margin:26px 0; line-height:1.7; }
+  .outros { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:10px; }
+  .outros a { background:#fff; border:2px solid #e6dcc0; border-radius:14px; padding:12px; text-align:center; color:var(--tinta); text-decoration:none; font-weight:600; }
+  .outros a.atual { border-color:var(--azul); }
+  .aviso { font-size:.9rem; opacity:.8; background:#fff8e1; border-radius:12px; padding:12px 14px; margin-top:16px; display:none; }
+  .aviso.ativo { display:block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FlipPad <span>3D</span></h1>
+  <p class="sub">Animação quadro a quadro. Baixe, abra e desenhe — não precisa instalar mais nada.</p>
+
+  <a id="botao" class="principal" href="#">Baixar<small id="detalhe"></small></a>
+
+  <ol>
+    <li><b>Baixe</b> o arquivo do seu sistema (o botão acima já escolhe o certo).</li>
+    <li><b>Abra</b> o arquivo baixado.</li>
+    <li><b>Use</b>: toque ou clique no canvas e desenhe.</li>
+  </ol>
+
+  <div class="outros" id="outros"></div>
+
+  <div class="aviso" id="aviso-windows">Se o Windows mostrar “O Windows protegeu o computador”, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.</div>
+  <div class="aviso" id="aviso-linux">No Linux: clique com o botão direito no arquivo → Propriedades → <b>Permitir executar como programa</b>, e abra com dois cliques.</div>
+  <div class="aviso" id="aviso-android">No Android, se perguntar, permita <b>instalar apps desconhecidos</b> para o navegador e toque em <b>Instalar</b>.</div>
+</main>
+<script>
+  // Edite UMA vez, com o repositório do GitHub onde as Releases são publicadas:
+  const REPO = "SEU_USUARIO/FlipPad";
+  const BASE = `https://github.com/${REPO}/releases/latest/download/`;
+  const SISTEMAS = {
+    windows: { nome: "Windows",  arquivo: "FlipPad-windows-x64-portatil.exe", dica: "Arquivo único .exe — abra com dois cliques" },
+    linux:   { nome: "Linux",    arquivo: "FlipPad-x86_64.AppImage",          dica: "Arquivo único .AppImage" },
+    android: { nome: "Android",  arquivo: "FlipPad-android.apk",              dica: "Arquivo .apk — toque para instalar" },
+    ios:     { nome: "iPhone / iPad", url: "#testflight",                      dica: "Pelo TestFlight / App Store" },
+  };
+  const ua = navigator.userAgent;
+  const atual = /Android/i.test(ua) ? "android" : /iPhone|iPad|iPod/i.test(ua) ? "ios" : /Windows/i.test(ua) ? "windows" : /Linux|X11/i.test(ua) ? "linux" : "windows";
+  const link = (s) => s.url || BASE + s.arquivo;
+  const botao = document.getElementById("botao");
+  botao.firstChild.nodeValue = "Baixar para " + SISTEMAS[atual].nome;
+  botao.href = link(SISTEMAS[atual]);
+  document.getElementById("detalhe").textContent = SISTEMAS[atual].dica;
+  const outros = document.getElementById("outros");
+  for (const [id, s] of Object.entries(SISTEMAS)) {
+    const a = document.createElement("a");
+    a.href = link(s); a.textContent = s.nome; if (id === atual) a.className = "atual";
+    outros.appendChild(a);
+  }
+  const aviso = document.getElementById("aviso-" + atual);
+  if (aviso) aviso.classList.add("ativo");
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+== FlipPad estresse | 1 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor @ 2.10GHz | núcleos: 1 | Qt 6.4.2 | Release | offscreen/software ==
+H 500 traços numa célula (histórico 500 passos): RSS +267.9 MiB | terminar traço: média 0.04 · p50 0.03 · p95 0.10 · máx 0.33 ms
+H 1500 traços numa célula (histórico 500 passos): RSS +308.9 MiB | terminar traço: média 0.06 · p50 0.05 · p95 0.09 · máx 0.19 ms
+H 3000 traços numa célula (histórico 500 passos): RSS +372.0 MiB | terminar traço: média 0.08 · p50 0.07 · p95 0.13 · máx 0.24 ms

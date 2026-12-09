@@ -1,0 +1,27 @@
+== FlipPad estresse | 12 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+E desenho grande: quadro 1920x1080, área de trabalho 5760x3240, quadro 1 com 300 traços (4..40 px), 11 quadros com 40
+E selecionar retângulo 1600x900 (máscara + contorno): 37.8 ms
+E selecionar elipse 1200x800: 33.0 ms
+E seleção automática contígua (tolerância 24): 57.6 ms, 1671 px selecionados
+E seleção automática global (mesma cor no quadro todo): 93.7 ms
+E inverter a seleção (com contorno): 46.8 ms
+E começar a transformar metade do quadro (soltar o conteúdo): 6.4 ms
+E pré-visualização a cada movimento (girar+escalar a metade do quadro, refeita do original): média 3.98 · p50 4.00 · p95 4.70 · máx 4.76 ms
+E confirmar (pixels prontos, 1 quadro): 83.8 ms
+E desenho inteiro girado 30° e 80%: começar+prévia 51.7 ms, confirmar 11.7 ms (vetorial: 300 traços refeitos, 0 pixels prontos)
+E compor o quadro depois (rasterizar os traços refeitos): 237.2 ms
+E confirmar a mesma transformação em 12 quadros (um passo no histórico): 213.2 ms
+E filtro Matiz, saturação e brilho na seleção (elipse 1200x800): prévia 47.2 ms, aplicar 45.4 ms
+E filtro Desfoque gaussiano na seleção (elipse 1200x800, raio 12): prévia 73.9 ms, aplicar 62.7 ms
+E filtro Ruído na seleção (elipse 1200x800): prévia 17.6 ms, aplicar 17.0 ms
+E filtro Nitidez na seleção (elipse 1200x800): prévia 52.2 ms, aplicar 51.1 ms
+E filtro Desfoque de lente na seleção (elipse 1200x800): prévia 45.7 ms, aplicar 45.0 ms
+E efeito Matiz, saturação e brilho na camada: compor o quadro frio 68.0 ms, quente (cache) 1.4 ms
+E efeito Desfoque gaussiano na camada: compor o quadro frio 119.2 ms, quente (cache) 1.6 ms
+E efeito Ruído na camada: compor o quadro frio 25.3 ms, quente (cache) 1.1 ms
+E efeito Nitidez na camada: compor o quadro frio 105.9 ms, quente (cache) 1.2 ms
+E efeito Desfoque de lente na camada: compor o quadro frio 84.6 ms, quente (cache) 1.2 ms
+E traço ao vivo, repintar a região suja a cada amostra, camada sem efeito: média 0.01 · p50 0.01 · p95 0.01 · máx 0.03 ms
+E traço ao vivo, repintar a região suja a cada amostra, camada COM desfoque (raio 8): média 6.29 · p50 1.95 · p95 2.09 · máx 110.08 ms
+E aplicar definitivamente o desfoque em 12 quadros: 1202.9 ms
+E memória: RSS 406 MiB

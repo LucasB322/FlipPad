@@ -1,0 +1,118 @@
+import QtQuick
+import QtQuick.Layouts
+
+// Ajustes da interface (gravados nas preferências, não no projeto): timecode, botões de desfazer/refazer e o tamanho do
+// Backstage (a margem de desenho fora do quadro).
+Rectangle {
+    id: root
+    readonly property Theme theme: Theme {}
+    PaperPanel { seedKey: "SettingsPanel" }
+    signal closeRequested()
+    signal inputRequested(string tab) // gestos ou atalhos (V.3 fase 6)
+
+    radius: theme.radius
+    color: "transparent" // o papel é o PaperPanel (ateliê)
+    border.width: 0
+    border.color: theme.panelEdge
+    implicitHeight: content.implicitHeight + 24
+
+    ColumnLayout {
+        id: content
+        anchors.fill: parent
+        anchors.margins: 12
+        spacing: 10
+        RowLayout {
+            Layout.fillWidth: true
+            FlipIcon { name: "settings"; size: 22; color: root.theme.ink }
+            Text { Layout.fillWidth: true; text: "Ajustes da tela"; font.pixelSize: 17; font.bold: true; color: root.theme.ink }
+            FlipButton { implicitWidth: 36; implicitHeight: 36; iconSize: 18; icon: "close"; onClicked: root.closeRequested() }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            FlipButton {
+                objectName: "settingsGridButton"
+                implicitHeight: 44
+                icon: "grid"
+                iconSize: 22
+                active: editor.gridVisible
+                text: "Grade"
+                onClicked: editor.gridVisible = !editor.gridVisible
+            }
+            FlipButton {
+                objectName: "settingsOnionButton"
+                implicitHeight: 44
+                icon: "onion"
+                iconSize: 22
+                active: editor.onionSkin
+                text: "Onion skin"
+                onClicked: editor.onionSkin = !editor.onionSkin
+            }
+        }
+        RowLayout {
+            spacing: 8
+            FlipButton {
+                objectName: "toggleTimecodeButton"
+                implicitHeight: 44
+                active: stage.showTimecode
+                text: stage.showTimecode ? "Timecode: visível" : "Timecode: oculto"
+                onClicked: stage.showTimecode = !stage.showTimecode
+            }
+        }
+        RowLayout {
+            spacing: 8
+            FlipButton {
+                objectName: "toggleUndoRedoButton"
+                implicitHeight: 44
+                active: stage.showUndoRedo
+                text: stage.showUndoRedo ? "Desfazer/refazer: visíveis" : "Desfazer/refazer: ocultos"
+                onClicked: stage.showUndoRedo = !stage.showUndoRedo
+            }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            FlipButton { objectName: "gesturePrefsButton"; implicitHeight: 44; icon: "hand"; iconSize: 22; text: "Gestos e toque"; onClicked: root.inputRequested("gestures") }
+            FlipButton { objectName: "shortcutPrefsButton"; implicitHeight: 44; icon: "keyboard"; iconSize: 22; text: "Atalhos"; onClicked: root.inputRequested("shortcuts") }
+        }
+        Text { text: "Mão que desenha"; font.pixelSize: 14; font.bold: true; color: root.theme.ink }
+        Flow { // as ferramentas ficam do lado oposto: a mão não as cobre enquanto desenha
+            Layout.fillWidth: true
+            spacing: 6
+            FlipButton { objectName: "rightHandButton"; implicitHeight: 40; text: "Direita"; active: !shell.leftHanded; onClicked: shell.leftHanded = false }
+            FlipButton { objectName: "leftHandButton"; implicitHeight: 40; text: "Esquerda"; active: shell.leftHanded; onClicked: shell.leftHanded = true }
+        }
+        FlipButton {
+            objectName: "toggleSplashButton"
+            implicitHeight: 44
+            icon: "sparkle"
+            iconSize: 20
+            active: shell.splashEnabled
+            text: shell.splashEnabled ? "Animação de abertura: ligada" : "Animação de abertura: desligada"
+            onClicked: shell.splashEnabled = !shell.splashEnabled
+        }
+        Text { text: "Backstage (margem fora do quadro)"; font.pixelSize: 14; font.bold: true; color: root.theme.ink }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 6
+            Repeater {
+                model: [ { label: "Sem", value: 0.0 }, { label: "½ quadro", value: 0.5 }, { label: "1 quadro", value: 1.0 }, { label: "2 quadros", value: 2.0 } ]
+                FlipButton {
+                    required property var modelData
+                    objectName: "backstage" + Math.round(modelData.value * 10)
+                    implicitHeight: 40
+                    active: Math.abs(stage.workspaceExpansion - modelData.value) < 0.01
+                    text: modelData.label
+                    onClicked: stage.workspaceExpansion = modelData.value
+                }
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: "Área de trabalho: " + stage.workspaceWidth + " × " + stage.workspaceHeight + " px. O que fica fora do quadro é salvo no projeto, mas não aparece na exportação. Diminuir a margem não apaga nada."
+            font.pixelSize: 12
+            color: root.theme.inkSoft
+        }
+    }
+}

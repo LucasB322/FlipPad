@@ -1,0 +1,4 @@
+PS 24 fps (41.7 ms/quadro), pré-carga desligada: custo do tick na thread da interface: média 25.19 · p50 24.32 · p95 33.70 · máx 43.99 ms | quadros fora do prazo: 1 de 120
+PS 24 fps (41.7 ms/quadro), pré-carga LIGADA: custo do tick na thread da interface: média 3.46 · p50 3.10 · p95 5.44 · máx 33.38 ms | quadros fora do prazo: 0 de 120
+PS 12 fps (83.3 ms/quadro), pré-carga desligada: custo do tick na thread da interface: média 61.95 · p50 61.74 · p95 81.39 · máx 88.21 ms | quadros fora do prazo: 4 de 120
+PS 12 fps (83.3 ms/quadro), pré-carga LIGADA: custo do tick na thread da interface: média 4.51 · p50 3.09 · p95 5.47 · máx 76.63 ms | quadros fora do prazo: 0 de 120

@@ -1,0 +1,12 @@
+### opção: --no-prefetch
+== FlipPad interface completa | 100 quadros, 90 traços/célula | núcleos: 1 | Qt 6.4.2 | plataforma offscreen | backend Qt Quick: software | pré-carga DESLIGADA ==
+F 24 fps (período 41.7 ms): quadros avançados 73 em 3.9 s = 18.7 fps efetivos | imagens desenhadas 93 (23.8/s) | intervalo entre quadros: média 53.66 · p50 58.91 · p95 69.72 · máx 99.06 ms (n=72) | ticks pulados pelo relógio: 20
+F 30 fps (período 33.3 ms): quadros avançados 91 em 4.2 s = 21.6 fps efetivos | imagens desenhadas 127 (30.2/s) | intervalo entre quadros: média 46.40 · p50 49.88 · p95 66.73 · máx 73.66 ms (n=90) | ticks pulados pelo relógio: 35
+### opção: --prefetch
+== FlipPad interface completa | 100 quadros, 90 traços/célula | núcleos: 1 | Qt 6.4.2 | plataforma offscreen | backend Qt Quick: software | pré-carga ligada ==
+F 24 fps (período 41.7 ms): quadros avançados 78 em 4.1 s = 19.3 fps efetivos | imagens desenhadas 128 (31.6/s) | intervalo entre quadros: média 52.02 · p50 54.53 · p95 67.17 · máx 83.31 ms (n=77) | ticks pulados pelo relógio: 19
+F 30 fps (período 33.3 ms): quadros avançados 85 em 3.8 s = 22.2 fps efetivos | imagens desenhadas 107 (28.0/s) | intervalo entre quadros: média 45.09 · p50 48.46 · p95 58.52 · máx 79.05 ms (n=84) | ticks pulados pelo relógio: 29
+### opção: padrão (1 núcleo => pré-carga desligada)
+== FlipPad interface completa | 100 quadros, 90 traços/célula | núcleos: 1 | Qt 6.4.2 | plataforma offscreen | backend Qt Quick: software | pré-carga DESLIGADA ==
+F 24 fps (período 41.7 ms): quadros avançados 71 em 4.0 s = 18.0 fps efetivos | imagens desenhadas 97 (24.5/s) | intervalo entre quadros: média 55.85 · p50 59.52 · p95 74.69 · máx 81.72 ms (n=70) | ticks pulados pelo relógio: 23
+F 30 fps (período 33.3 ms): quadros avançados 79 em 3.8 s = 20.8 fps efetivos | imagens desenhadas 117 (30.8/s) | intervalo entre quadros: média 48.33 · p50 50.30 · p95 69.84 · máx 80.04 ms (n=78) | ticks pulados pelo relógio: 35

@@ -1,0 +1,259 @@
+# Pacotes "baixar, abrir e usar" (v3). Este arquivo SUBSTITUI o antigo release.yml (apague-o).
+# Gera os pacotes e publica numa página de Release (os botões de download).
+# Como usar (UMA vez por versão, por quem distribui — o usuário final nunca vê isto):
+#   git tag v0.2.0 && git push origin v0.2.0     (ou: aba Actions -> "Release" -> Run workflow)
+# Resultado: página "Releases" com FlipPad-x86_64.AppImage, FlipPad-windows-x64-portatil.exe e FlipPad-android.apk.
+# iOS é separado (precisa de conta Apple Developer): veja ios.yml e docs/DISTRIBUICAO.md.
+name: Pacotes
+run-name: Pacotes v3 — ${{ inputs.alvo || 'tag' }}
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: 'Qual pacote gerar (use um só para repetir só o que falhou)'
+        type: choice
+        options: [todos, windows, android, linux]
+        default: todos
+
+jobs:
+  linux:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.alvo == 'todos' || inputs.alvo == 'linux' }}
+    runs-on: ubuntu-22.04     # glibc 2.35: o AppImage roda em Ubuntu 22.04+, Debian 12+, Fedora 36+ etc.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências de QUEM COMPILA (o usuário final não precisa de nenhuma)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+            qt6-base-dev libqt6opengl6-dev qt6-declarative-dev qt6-declarative-dev-tools \
+            qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-layouts qml6-module-qtquick-shapes \
+            qml6-module-qtqml qml6-module-qtqml-workerscript fonts-dejavu-core libgl-dev libvulkan-dev \
+            qt6-multimedia-dev qt6-image-formats-plugins qml6-module-qtquick-dialogs qml6-module-qtquick-controls \
+            qml6-module-qtquick-templates qml6-module-qt-labs-folderlistmodel \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            squashfs-tools wget file
+      - name: Gerar o AppImage
+        run: bash scripts/build-appimage.sh
+      - name: Teste de aceitação em Linux limpo (container Ubuntu 22.04 sem Qt nem ferramentas; só tela virtual + Mesa)
+        run: |
+          chmod +x dist/FlipPad-x86_64.AppImage
+          docker run --rm -v "$PWD/dist:/dist" -e APPIMAGE_EXTRACT_AND_RUN=1 ubuntu:22.04 sh -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libgl1 >/dev/null &&
+            (Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &) && sleep 3 &&
+            DISPLAY=:99 /dist/FlipPad-x86_64.AppImage --self-test /tmp/captura.png'
+      - uses: actions/upload-artifact@v4
+        with: { name: FlipPad-linux, path: dist/FlipPad-x86_64.AppImage }
+
+  windows:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.alvo == 'todos' || inputs.alvo == 'windows' }}
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: windows, target: desktop, arch: win64_msvc2019_64, modules: 'qtmultimedia qtimageformats', cache: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: FFmpeg LGPL (bibliotecas compartilhadas) para a exportação de vídeo
+        shell: pwsh
+        run: |
+          # V.3 fase 8: build LGPL do BtbN (sem libx264/libx265, que são GPL). H.264/HEVC vêm do Media Foundation do
+          # Windows quando o encoder abre na máquina; ProRes vem do prores_ks. O adaptador só oferece o que abrir.
+          $zip = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dist
+          $root = (Get-ChildItem ffmpeg-dist -Directory | Select-Object -First 1).FullName
+          "FFMPEG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Garantir o Ninja
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+      - name: Compilar
+        shell: pwsh
+        env:
+          CC: cl      # o runner tem gcc (MinGW/Strawberry) no PATH: sem isto o CMake pode escolher o compilador errado
+          CXX: cl
+        run: |
+          Write-Host "workflow Pacotes v4"
+          Get-Command cl, cmake, ninja | Format-Table Name, Source -AutoSize | Out-String | Write-Host
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DFLIPPAD_BUILD_TESTS=OFF -DFLIPPAD_BUILD_TOOLS=OFF "-DFFMPEG_ROOT=$env:FFMPEG_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw "falha ao configurar o CMake (código $LASTEXITCODE)" }
+          if (-not (Select-String -Path build/CMakeCache.txt -Pattern '^FLIPPAD_HAS_FFMPEG' -Quiet)) { Write-Host 'aviso: FFmpeg não entrou (sem vídeo)' }
+          Select-String -Path build/CMakeCache.txt -Pattern '^CMAKE_CXX_COMPILER:' | ForEach-Object { Write-Host "compilador: $($_.Line)" }
+          cmake --build build -- -k 0 2>&1 | Tee-Object -FilePath build-log.txt
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '===== RESUMO DOS ERROS (copie daqui) ====='
+            Select-String -Path build-log.txt -Pattern 'error|FAILED' | Select-Object -First 40 | ForEach-Object { Write-Host $_.Line }
+            throw "falha ao compilar (código $LASTEXITCODE)"
+          }
+          $exe = Get-ChildItem build -Recurse -Filter flippad.exe | Select-Object -First 1
+          if (-not $exe) {
+            Write-Host 'Executáveis encontrados em build:'
+            Get-ChildItem build -Recurse -Filter *.exe | ForEach-Object { Write-Host $_.FullName }
+            throw 'a compilação terminou, mas não gerou flippad.exe'
+          }
+          Write-Host "flippad.exe: $($exe.FullName)"
+          "EXE_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Reunir tudo numa pasta (Qt + QML + runtime do Visual C++)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/FlipPad | Out-Null
+          Copy-Item $env:EXE_PATH dist/FlipPad/
+          windeployqt --release --qmldir qml --no-translations --no-system-d3d-compiler --no-opengl-sw dist/FlipPad/flippad.exe
+          # FFmpeg (LGPL): as DLLs ficam ao lado do executável, como manda a LGPL (o usuário pode trocá-las)
+          Copy-Item (Join-Path $env:FFMPEG_ROOT 'bin/*.dll') dist/FlipPad/
+          Copy-Item (Join-Path $env:FFMPEG_ROOT 'LICENSE.txt') dist/FlipPad/FFmpeg-LICENSE.txt -ErrorAction SilentlyContinue
+          # runtime do Visual C++ junto do programa ("app-local"): um Windows limpo não precisa instalar nada
+          Copy-Item (Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT/*.dll') dist/FlipPad/
+      - name: Conferir o conteúdo do pacote (falha cedo em vez de entregar um pacote quebrado)
+        shell: pwsh
+        run: |
+          $faltando = @('flippad.exe', 'Qt6Core.dll', 'Qt6Quick.dll', 'platforms/qwindows.dll', 'qml/QtQuick/Shapes', 'qml/QtQuick/Layouts',
+                        'qml/QtQuick/Window', 'qml/QtQuick/Dialogs', 'Qt6Multimedia.dll', 'imageformats/qtiff.dll', 'imageformats/qjpeg.dll',
+                        'vcruntime140.dll', 'msvcp140.dll') | Where-Object { -not (Test-Path "dist/FlipPad/$_") }
+          if ($faltando) { throw "faltam no pacote: $($faltando -join ', ')" }
+          foreach ($dll in 'avcodec-*.dll', 'avformat-*.dll', 'avutil-*.dll', 'swscale-*.dll', 'swresample-*.dll') {
+            if (-not (Get-ChildItem dist/FlipPad -Filter $dll)) { throw "falta no pacote: $dll (exportação de vídeo)" }
+          }
+          Get-ChildItem dist/FlipPad -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "{0} arquivos, {1:N1} MiB" -f $_.Count, ($_.Sum / 1MB) }
+      - name: Teste de aceitação (PATH sem Qt nem Visual Studio, Qt Quick em software)
+        shell: cmd
+        run: |
+          set PATH=C:\Windows\System32;C:\Windows
+          set QT_QUICK_BACKEND=software
+          start /wait "" dist\FlipPad\flippad.exe --self-test dist\captura.png
+          if errorlevel 1 exit /b 1
+      - name: Gerar o .exe portátil de arquivo único (NSIS)
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DSRC=$PWD\dist\FlipPad" "/DOUTFILE=$PWD\FlipPad-windows-x64-portatil.exe" "/DVERSION=${{ github.ref_name }}" "/DICON=$PWD\branding\gerado\windows\flippad.ico" scripts\windows-portable.nsi
+          Compress-Archive -Path dist\FlipPad\* -DestinationPath FlipPad-windows-x64-pasta.zip   # reserva: pasta completa, sem empacotador
+      - name: Teste do .exe portátil (extrai, abre e roda o autoteste)
+        shell: pwsh
+        run: |
+          $env:QT_QUICK_BACKEND = 'software'   # o runner não tem placa de vídeo; o programa herda esta variável
+          Start-Process .\FlipPad-windows-x64-portatil.exe -ArgumentList '--self-test', "$PWD\portatil.png"
+          for ($i = 0; $i -lt 120 -and -not (Test-Path portatil.png); $i++) { Start-Sleep 1 }
+          if (-not (Test-Path portatil.png)) { throw 'o .exe portátil não concluiu o autoteste' }
+      - name: Diagnóstico do Windows (só roda se algo falhou)
+        if: failure()
+        shell: pwsh
+        run: |
+          Write-Host '--- executáveis encontrados em build:'
+          Get-ChildItem build -Recurse -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
+          Write-Host '--- configuração do CMake:'
+          Select-String -Path build/CMakeCache.txt -Pattern '^(CMAKE_CXX_COMPILER|CMAKE_GENERATOR|CMAKE_BUILD_TYPE):' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Line }
+          Write-Host '--- pacote parcial (dist):'
+          Get-ChildItem dist -Recurse -ErrorAction SilentlyContinue | Select-Object -First 60 | ForEach-Object { Write-Host $_.FullName }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlipPad-windows
+          path: |
+            FlipPad-windows-x64-portatil.exe
+            FlipPad-windows-x64-pasta.zip
+
+  android:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.alvo == 'todos' || inputs.alvo == 'android' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: SDK e NDK compatíveis com o Qt 6.5 (o Gradle do Qt 6.5.3 só lê o android.jar até a API 33)
+        run: |
+          echo "workflow Pacotes v4"
+          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653" > /dev/null
+          # o androiddeployqt usa a plataforma MAIS NOVA instalada (aqui era a android-36-ext19, que o aapt2 do Qt 6.5.3 não lê)
+          find "$ANDROID_SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -name 'android-*' ! -name 'android-33' -exec rm -rf {} +
+          find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 ! -name '33.0.2' -exec rm -rf {} +
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "plataformas: $(find "$ANDROID_SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -printf '%f ')"
+          echo "build-tools: $(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -printf '%f ')"
+      - name: Qt para o computador (ferramentas moc/rcc usadas na compilação cruzada)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: desktop, arch: gcc_64, dir: '${{ runner.temp }}/qt-host', cache: true }
+      - name: Qt para Android
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: android, arch: android_arm64_v8a, dir: '${{ runner.temp }}/qt-android', modules: 'qtmultimedia qtimageformats', cache: true }
+      - name: Chave de assinatura (use o segredo ANDROID_KEYSTORE_BASE64 para que as atualizações sejam aceitas)
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > flippad.jks
+            echo "QT_ANDROID_KEYSTORE_STORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore flippad.jks -alias flippad -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass flippad-ci -keypass flippad-ci -dname "CN=FlipPad"
+            echo "QT_ANDROID_KEYSTORE_STORE_PASS=flippad-ci" >> "$GITHUB_ENV"
+          fi
+          echo "QT_ANDROID_KEYSTORE_PATH=$PWD/flippad.jks" >> "$GITHUB_ENV"
+          echo "QT_ANDROID_KEYSTORE_ALIAS=flippad" >> "$GITHUB_ENV"
+      - name: Compilar o APK assinado
+        run: |
+          QT_ANDROID=$(ls -d ${{ runner.temp }}/qt-android/Qt/6.5.3/android_arm64_v8a)
+          QT_HOST=$(ls -d ${{ runner.temp }}/qt-host/Qt/6.5.3/gcc_64)
+          "$QT_ANDROID/bin/qt-cmake" -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DQT_ANDROID_SIGN_APK=ON -DFLIPPAD_BUILD_TESTS=OFF -DFLIPPAD_BUILD_TOOLS=OFF -DFLIPPAD_WITH_FFMPEG=OFF
+          set +e
+          cmake --build build-android --target apk 2>&1 | tee build-log.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "===== RESUMO DOS ERROS (copie daqui) ====="
+            # sem diferenciar maiúsculas: o androiddeployqt escreve "Error in ...", "Cannot ...", "Invalid ..."
+            grep -niE "error|failed|cannot|invalid|not found|doesn't|should not|what went wrong" build-log.txt | head -n 40
+            echo "----- últimas linhas do registro -----"
+            tail -n 30 build-log.txt
+            exit "$status"
+          fi
+          APK="$(find build-android -name '*release*signed*.apk' | head -n1)"
+          [ -n "$APK" ] || APK="$(find build-android -name '*.apk' | head -n1)"
+          echo "APK escolhido: $APK"; cp "$APK" FlipPad-android.apk
+      - name: Conferir o APK (pacote, arquitetura e assinatura)
+        run: |
+          BT="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BT/aapt2" dump badging FlipPad-android.apk | grep -E "^(package|native-code|sdkVersion|application-label)"
+          "$BT/apksigner" verify --verbose FlipPad-android.apk | head -n 4
+      - uses: actions/upload-artifact@v4
+        with: { name: FlipPad-android, path: FlipPad-android.apk }
+
+  diagnostico:
+    # Se algum pacote falhar, abre uma Issue com o final do log do job que falhou: dá para ler (e colar aqui) sem
+    # precisar abrir os logs do Actions.
+    needs: [linux, windows, android]
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-22.04
+    permissions: { issues: write, actions: read }
+    steps:
+      - name: Abrir a Issue com o resumo da falha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          : > corpo.md
+          echo "Execução: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${RUN_ID}" >> corpo.md
+          for ID in $(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs" --jq '.jobs[] | select(.conclusion=="failure") | .id'); do
+            NOME=$(gh api "repos/${GH_REPO}/actions/jobs/${ID}" --jq '.name')
+            PASSO=$(gh api "repos/${GH_REPO}/actions/jobs/${ID}" --jq '[.steps[] | select(.conclusion=="failure") | .name] | join(", ")')
+            { printf '\n### Job: %s — passo que falhou: %s\n\n```\n' "$NOME" "$PASSO"; gh api "repos/${GH_REPO}/actions/jobs/${ID}/logs" | tail -n 70 | cut -c1-300; printf '```\n'; } >> corpo.md
+          done
+          head -c 60000 corpo.md > corpo-curto.md
+          gh issue create --title "Falha nos Pacotes (execução ${RUN_ID})" --body-file corpo-curto.md
+
+  publicar:
+    needs: [linux, windows, android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: pacotes, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: pacotes/*
+          generate_release_notes: true
