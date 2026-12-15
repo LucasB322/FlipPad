@@ -1,0 +1,9 @@
+== FlipPad estresse | 1 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+I foto JPEG 4000x3000 (532 KB) inteira: 65 ms, resultado 4000x3000 (45.8 MB de pixels)
+I foto JPEG 4000x3000 (532 KB) reduzida p/ 1920x1080: 24 ms, resultado 1440x1080 (5.9 MB de pixels)
+I GIF 240 quadros 320x240: 63 ms até entrar no projeto (240 quadros, 240 conteúdos distintos, 70.3 MB de pixels)
+T texto 2 linhas 48 px: medir + desenhar 0.069 ms
+T prévia ao digitar (célula com GIF de 320x240): 0.063 ms por tecla
+A WAV 3 min estéreo (30 MB): decodificar 53 ms, forma de onda 22 ms (18000 valores, 17 KB no projeto)
+A mixagem com conversão 44,1 -> 48 kHz e volume: 5.87 µs por bloco de 10 ms (0.059% de um núcleo)
+A projeto com o WAV de 3 min: salvar 101 ms, abrir 301 ms, arquivo 40 MB (ok)

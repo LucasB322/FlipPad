@@ -1,0 +1,9 @@
+== FlipPad estresse | 100 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor @ 2.10GHz | núcleos: 1 | Qt 6.4.2 | Release | offscreen/software ==
+B construir o projeto: 6 ms | RSS +4.9 MiB (dados vetoriais)
+P1 reprodução fria  (1ª passada): média 8.68 · p50 8.47 · p95 9.89 · máx 17.77 ms | cache: 127 rasters, 27.8 MiB | RSS +37.4 MiB
+P2 reprodução 2ª passada: média 0.41 · p50 0.40 · p95 0.49 · máx 0.60 ms | refações acumuladas: 127
+N 2000 saltos aleatórios (onion ligado): média 0.60 · p50 0.60 · p95 0.68 · máx 4.58 ms
+T miniaturas (112 px) de 100 quadros: total 163 ms | por quadro: média 1.63 · p50 1.58 · p95 1.76 · máx 5.40 ms | 6.1 MiB retidos
+O 300 operações de quadro: 0.6 ms (0.002 ms/op) | desfazer tudo 0.3 ms | refazer tudo 0.3 ms | timeline consistente: sim
+I salvar 44 ms (ok) | arquivo 1.8 MiB | pico de RSS no salvar +3 MiB
+I abrir 19 ms (ok)

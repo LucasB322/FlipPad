@@ -1,0 +1,4 @@
+== FlipPad estresse | 1 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+G reconhecedor de gestos: 0.467 µs por evento de toque (200000 eventos)
+G pintar a vista inteira 1280x800 (quadro 1920x1080, 300 traços), ajustada: reta média 0.97 · p50 0.96 · p95 1.02 · máx 1.15 ms | girada 30° média 1.51 · p50 1.50 · p95 1.59 · máx 1.60 ms
+G idem com zoom 200%: reta média 0.81 · p50 0.81 · p95 0.84 · máx 0.84 ms | girada 30° média 1.25 · p50 1.24 · p95 1.28 · máx 1.32 ms

@@ -1,0 +1,2 @@
+// Ícone do executável no Windows. O CMake preenche o caminho absoluto do .ico gerado de branding/ (flippad_marca).
+IDI_ICON1 ICON "@FLIPPAD_ICO@"

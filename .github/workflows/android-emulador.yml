@@ -1,0 +1,66 @@
+# A ABERTURA DE VERDADE NUM ANDROID (correção do "Montando o ateliê…" sem fim, dez/2026).
+# Compila o FlipPad para Android x86_64 (o mesmo código e o mesmo Qt 6.5.3 do APK de celular, arm64), abre num emulador
+# Android 13 e confere, pelo registro da abertura no logcat, que o aplicativo chega ao Teatro. Guarda o logcat, as linhas
+# da abertura e capturas de tela como artefato "abertura-android". Não substitui o teste num aparelho de verdade
+# (o emulador usa GPU por software), mas roda o Android, o Qt para Android e a inicialização reais.
+# Como usar: aba Actions -> "Android (emulador)" -> Run workflow.
+name: Android (emulador)
+on:
+  workflow_dispatch:
+
+jobs:
+  abertura:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar o KVM (emulador acelerado)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: SDK e NDK compatíveis com o Qt 6.5 (os mesmos do workflow Pacotes)
+        run: |
+          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653" > /dev/null
+          find "$ANDROID_SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -name 'android-*' ! -name 'android-33' -exec rm -rf {} +
+          find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 ! -name '33.0.2' -exec rm -rf {} +
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+      - name: Qt para o computador (ferramentas da compilação cruzada)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: desktop, arch: gcc_64, dir: '${{ runner.temp }}/qt-host', cache: true }
+      - name: Qt para Android x86_64 (o do emulador)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: android, arch: android_x86_64, dir: '${{ runner.temp }}/qt-android', modules: 'qtmultimedia qtimageformats', cache: true }
+      - name: Compilar o APK (Release, assinado com uma chave descartável)
+        run: |
+          keytool -genkeypair -keystore teste.jks -alias flippad -keyalg RSA -keysize 2048 -validity 1000 \
+            -storepass flippad-ci -keypass flippad-ci -dname "CN=FlipPad teste"
+          export QT_ANDROID_KEYSTORE_PATH="$PWD/teste.jks" QT_ANDROID_KEYSTORE_ALIAS=flippad QT_ANDROID_KEYSTORE_STORE_PASS=flippad-ci
+          QT_ANDROID=$(ls -d ${{ runner.temp }}/qt-android/Qt/6.5.3/android_x86_64)
+          QT_HOST=$(ls -d ${{ runner.temp }}/qt-host/Qt/6.5.3/gcc_64)
+          "$QT_ANDROID/bin/qt-cmake" -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DQT_ANDROID_SIGN_APK=ON -DFLIPPAD_BUILD_TESTS=OFF -DFLIPPAD_BUILD_TOOLS=OFF -DFLIPPAD_WITH_FFMPEG=OFF
+          cmake --build build-android --target apk 2>&1 | tail -n 40
+          APK="$(find build-android -name '*release*signed*.apk' | head -n1)"
+          [ -n "$APK" ] || APK="$(find build-android -name '*.apk' | head -n1)"
+          echo "APK: $APK"; cp "$APK" FlipPad-x86_64.apk
+          echo "módulos QML dentro do APK:"; unzip -l FlipPad-x86_64.apk | grep -oE "libqml_[A-Za-z0-9_]+" | sort -u
+      - name: Abrir no emulador e conferir a abertura
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash scripts/android-emulador-abertura.sh FlipPad-x86_64.apk 240
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: abertura-android, path: abertura-android/ }

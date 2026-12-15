@@ -1,0 +1,16 @@
+# V.3 fase 8 — bench_stress --frames 48 --export-probe (Release, 2026-12-07, 2 núcleos Xeon, Qt 6.4.2, FFmpeg 6.1.1 do Ubuntu 24.04)
+# Antes do limite de memória do x264 (mesma máquina): H.264 1080p +436 MiB, H.264 4K +1760 MiB.
+== FlipPad estresse | 48 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+Projeto: 48 quadros 1920x1080 a 24 fps, fundo compartilhado + personagem por quadro, faixa WAV de 2.00 s
+Capacidades: FFmpeg 6.1.1-3ubuntu5 (libavcodec 60.31.102) em 9 ms (abriram: libx264, libx265, prores_ks; recusados: h264_nvenc, h264_qsv, hevc_nvenc, hevc_qsv)
+P prévia vídeo 1080p: média 3.79 · p50 2.56 · p95 2.68 · máx 12.40 ms
+P prévia GIF 1080p, 256 cores, Floyd-Steinberg: média 50.96 · p50 50.18 · p95 50.96 · máx 56.41 ms (paleta: 47.6 ms)
+P prévia GIF 1080p, 32 cores, ordenado: média 30.68 · p50 30.46 · p95 30.75 · máx 32.28 ms (paleta: 43.1 ms)
+P prévia JPG 1080p (comprime e descomprime): média 15.25 · p50 14.65 · p95 15.13 · máx 19.60 ms
+E GIF 854x480, 256 cores, Floyd-Steinberg: 0.71 s (67.9 quadros/s), 1060 KB, pico de memória +17 MiB
+E GIF 854x480 Ping Pong, 64 cores, ordenado: 1.02 s (92.2 quadros/s), 305 KB, pico de memória +0 MiB
+E sequência PNG 1080p: 1.76 s (27.2 quadros/s), 898 KB, pico de memória +55 MiB
+E H.264 (libx264) 1080p + AAC: 0.91 s (52.8 quadros/s), 105 KB, pico de memória +318 MiB
+E HEVC/H.265 (libx265) 1080p + AAC: 1.98 s (24.3 quadros/s), 91 KB, pico de memória +374 MiB
+E Apple ProRes (prores_ks) 1080p 4444 com alfa + AAC: 8.13 s (5.9 quadros/s), 17762 KB, pico de memória +75 MiB
+E H.264 4K (3840x2160, ampliado) + AAC: 3.25 s (14.8 quadros/s), 186 KB, pico de memória +895 MiB

@@ -1,0 +1,51 @@
+# V.3 fase 9 — medições de projeto (Release, 2026-12-07, Xeon 2 núcleos, 8 GB, Qt 6.4.2, FFmpeg 6.1.1, offscreen/software)
+# Comandos: bench_stress --frames 24 --strokes 10 | --frames 3000 --strokes 20 --layers 8 | idem --playback-sim 24 --prefetch --skip-io | --frames 1 --canvas-probe | --frames 240 --export-probe | --frames 1 --import-probe | --frames 100 --history
+
+## Pequeno: 24 quadros x 4 camadas
+P1 reprodução fria p50 2.51 ms, p95 3.34; P2 0.53 ms; salvar 1 ms; abrir 1 ms; arquivo 0.1 MiB
+
+## Grande: 3000 quadros x 12 camadas, 20 traços/quadro
+construir 194 ms, RSS +212.7 MiB (vetores)
+P1 reprodução fria p50 8.42 p95 11.16 máx 25.63 ms, cache 255.9 MiB, RSS +474.8 MiB
+P2 2ª passada p50 8.50 p95 10.91 máx 18.20 ms (cache no limite de 256 MiB: refaz)
+N 2000 saltos aleatórios com onion: p50 15.88 p95 20.51 máx 31.69 ms
+T miniaturas de 3000 quadros: 2359 ms total, 112.7 MiB retidos
+O 300 operações de quadro 1.9 ms; desfazer tudo 1.4 ms
+I salvar 350 ms (outra thread, interface 0.00 ms), arquivo 88.1 MiB; abrir 762 ms (+6.8 ms na interface)
+PS reprodução simulada 24 fps com pré-carga: tick p50 0.79 p95 2.29 máx 25.88 ms; fora do prazo 0 de 120
+
+## Traço (custo no motor; não inclui a latência da tela)
+C 960x540 (padrão) | área de trabalho 960x540: caneta no papel (beginStroke) média 0.17 · p50 0.11 · p95 0.50 · máx 0.69 ms | movimento (addSample) média 0.02 · p50 0.01 · p95 0.03 · máx 0.65 ms | soltar média 0.11 · p50 0.05 · p95 0.33 · máx 0.69 ms | RSS +27 MiB | maior imagem ao vivo 1488 KiB
+C 1920x1080 (Full HD) | área de trabalho 1920x1080: caneta no papel (beginStroke) média 0.27 · p50 0.29 · p95 0.51 · máx 0.57 ms | movimento (addSample) média 0.03 · p50 0.01 · p95 0.03 · máx 1.32 ms | soltar média 0.22 · p50 0.20 · p95 0.34 · máx 1.14 ms | RSS +15 MiB | maior imagem ao vivo 4440 KiB
+C 2732x2048 (iPad Pro) | área de trabalho 2732x2048: caneta no papel (beginStroke) média 0.34 · p50 0.28 · p95 0.78 · máx 0.89 ms | movimento (addSample) média 0.03 · p50 0.01 · p95 0.03 · máx 2.89 ms | soltar média 0.32 · p50 0.19 · p95 1.22 · máx 1.79 ms | RSS +20 MiB | maior imagem ao vivo 8469 KiB
+C 4096x4096 (limite) | área de trabalho 4096x4096: caneta no papel (beginStroke) média 0.31 · p50 0.25 · p95 0.77 · máx 0.88 ms | movimento (addSample) média 0.02 · p50 0.01 · p95 0.02 · máx 1.08 ms | soltar média 0.21 · p50 0.17 · p95 0.50 · máx 0.65 ms | RSS +0 MiB | maior imagem ao vivo 8469 KiB
+
+## Histórico
+500/1500/3000 traços numa célula (500 passos): RSS +34.6/+44.8/+56.1 MiB; terminar traço p50 0.01 ms
+
+## Exportação (240 quadros 1080p, áudio WAV 10 s)
+== FlipPad estresse | 240 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+Projeto: 240 quadros 1920x1080 a 24 fps, fundo compartilhado + personagem por quadro, faixa WAV de 10.00 s
+Capacidades: FFmpeg 6.1.1-3ubuntu5 (libavcodec 60.31.102) em 6 ms (abriram: libx264, libx265, prores_ks; recusados: h264_nvenc, h264_qsv, hevc_nvenc, hevc_qsv)
+P prévia vídeo 1080p: média 2.74 · p50 1.82 · p95 1.87 · máx 9.18 ms
+P prévia GIF 1080p, 256 cores, Floyd-Steinberg: média 51.71 · p50 50.67 · p95 55.24 · máx 55.61 ms (paleta: 34.7 ms)
+P prévia GIF 1080p, 32 cores, ordenado: média 35.00 · p50 34.72 · p95 36.84 · máx 37.39 ms (paleta: 38.7 ms)
+P prévia JPG 1080p (comprime e descomprime): média 13.06 · p50 12.39 · p95 12.58 · máx 18.52 ms
+E GIF 854x480, 256 cores, Floyd-Steinberg: 3.27 s (73.5 quadros/s), 4773 KB, pico de memória +54 MiB
+E GIF 854x480 Ping Pong, 64 cores, ordenado: 4.20 s (113.8 quadros/s), 1199 KB, pico de memória +0 MiB
+E sequência PNG 1080p: 8.37 s (28.7 quadros/s), 4487 KB, pico de memória +58 MiB
+E H.264 (libx264) 1080p + AAC: 3.88 s (61.8 quadros/s), 390 KB, pico de memória +354 MiB
+E HEVC/H.265 (libx265) 1080p + AAC: 8.26 s (29.0 quadros/s), 371 KB, pico de memória +401 MiB
+E Apple ProRes (prores_ks) 1080p 4444 com alfa + AAC: 40.42 s (5.9 quadros/s), 88822 KB, pico de memória +118 MiB
+E H.264 4K (3840x2160, ampliado) + AAC: 14.69 s (16.3 quadros/s), 755 KB, pico de memória +904 MiB
+
+## Importação e áudio
+== FlipPad estresse | 1 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+I foto JPEG 4000x3000 (532 KB) inteira: 59 ms, resultado 4000x3000 (45.8 MB de pixels)
+I foto JPEG 4000x3000 (532 KB) reduzida p/ 1920x1080: 19 ms, resultado 1440x1080 (5.9 MB de pixels)
+I GIF 240 quadros 320x240: 59 ms até entrar no projeto (240 quadros, 240 conteúdos distintos, 70.3 MB de pixels)
+T texto 2 linhas 48 px: medir + desenhar 0.070 ms
+T prévia ao digitar (célula com GIF de 320x240): 0.055 ms por tecla
+A WAV 3 min estéreo (30 MB): decodificar 54 ms, forma de onda 17 ms (18000 valores, 17 KB no projeto)
+A mixagem com conversão 44,1 -> 48 kHz e volume: 5.84 µs por bloco de 10 ms (0.058% de um núcleo)
+A projeto com o WAV de 3 min: salvar 89 ms, abrir 288 ms, arquivo 40 MB (ok)
