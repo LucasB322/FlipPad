@@ -1,0 +1,15 @@
+== FlipPad estresse | 100 quadros x 4 camadas, 40 traços/quadro no personagem | canvas 960x540 | CPU: Intel(R) Xeon(R) Processor | núcleos: 2 | Qt 6.4.2 | Release | offscreen/software ==
+T montar 2000 quadros x 4 camadas (3999 ticks): 20.0 ms
+T selecionar tudo: 0.10 ms
+T duplicar tudo (2000 -> 4000 quadros): 58.2 ms
+T desfazer a duplicação: 50.0 ms
+T refazer a duplicação: 50.5 ms
+T mover 501 quadros para o fim: 20.6 ms
+T espelhar 501 quadros (camada atual): 6.1 ms
+T exposição +1 em 501 quadros: 10.2 ms
+T copiar + colar 501 quadros: 15.3 ms
+T excluir 501 quadros: 12.7 ms
+T ler 60 colunas visíveis do modelo por tick (4500 linhas): média 0.11 · p50 0.11 · p95 0.13 · máx 0.16 ms
+T reprodução oneshot: ciclo de 4500 ticks, 0.92 µs por consulta (soma 50466)
+T reprodução loop: ciclo de 4500 ticks, 0.92 µs por consulta (soma 50466)
+T reprodução pingpong: ciclo de 8996 ticks, 1.39 µs por consulta (soma 100421)

@@ -1,0 +1,13 @@
+# Supressões do LeakSanitizer (V.3 fase 7): memória que as bibliotecas de SISTEMA alocam uma vez por processo ao
+# iniciar o Qt Multimedia (monitor de dispositivos do GStreamer e do PulseAudio). Não é do FlipPad: nenhuma pilha
+# suprimida aqui passa por código nosso depois da chamada ao Qt.
+leak:libpulse.so
+leak:libpulsecommon
+leak:libgstreamer-1.0.so
+leak:libgstvulkan
+leak:libgstpulseaudio
+leak:libglib-2.0.so
+leak:libgobject-2.0.so
+# V.3 fase 8: a libx265 3.5 (Ubuntu 24.04) perde 1168 bytes a cada x265_encoder_open, mesmo com o encoder fechado
+# corretamente (avcodec_free_context -> x265_encoder_close). A pilha inteira fica dentro da libx265/libavcodec.
+leak:libx265.so

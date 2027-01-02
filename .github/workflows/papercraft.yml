@@ -1,0 +1,397 @@
+# FlipPad, versão PAPERCRAFT (pasta PaperCraft/). Um workflow separado: os do projeto atual (CI, Pacotes, Windows, iOS,
+# Sanitizers, Android) continuam iguais e não sabem desta pasta.
+#
+#   - a cada push que mexe na PaperCraft: compila e testa no Linux (o job "linux");
+#   - aba Actions -> "PaperCraft" -> Run workflow: escolha o alvo. Cada pacote sai como artefato da execução.
+#
+# A pasta PaperCraft NÃO compila sozinha: o motor é o do projeto (CMakeLists.txt, src/, qml/, tests/, third_party/,
+# branding/, docs/, tools/, android/ e ios/), que precisa estar no GitHub ao lado dela. O job "conferir" avisa em segundos
+# se faltar algo.
+#
+# Mesmas ferramentas do projeto: Qt 6.5.3 (Windows, Android e iOS) e o Qt 6 do Ubuntu 24.04 (Linux), NDK 25.2, API 33.
+name: PaperCraft
+run-name: PaperCraft — ${{ inputs.alvo || 'testes' }}
+on:
+  push:
+    paths: ['PaperCraft/**', 'src/**', 'qml/**', 'tests/**', '.github/workflows/papercraft.yml']   # o motor é o do projeto
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: 'O que gerar (use um só para repetir só o que falhou)'
+        type: choice
+        options: [todos, linux, windows, android, emulador, ios]
+        default: todos
+
+jobs:
+  # ------------------------------------------------------------------------------ O projeto inteiro está no repositório?
+  conferir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: O resto do FlipPad precisa estar ao lado da pasta PaperCraft
+        run: |
+          falta=""
+          for f in CMakeLists.txt src/app/EditorController.h src/app/flippad.rc.in qml/TheaterView.qml qml/ExportPanel.qml \
+                   tests/tst_ui.cpp tests/tst_startup.cpp tests/tst_materials.cpp src/materials/Material.h \
+                   tests/data/import/tone24.wav third_party/minimp3/minimp3.h \
+                   branding/logo-horizontal.svg branding/gerado/windows/flippad.ico docs/LICENCAS.md tools/screenshot.cpp \
+                   android/res ios/Assets.xcassets src/domain/Language.h src/rendering/PaintDensity.h scripts/traducoes.py \
+                   PaperCraft/i18n/flippad_en.ts PaperCraft/i18n/flippad_en.qm PaperCraft/i18n/flippad_zh_CN.qm \
+                   PaperCraft/fontes/FlipPadJapones.otf PaperCraft/sons/bossa-nova.mp3 PaperCraft/arte/idioma.svg; do
+            [ -e "$f" ] || falta="$falta $f"
+          done
+          if [ -n "$falta" ]; then
+            echo "::error title=Faltam arquivos do FlipPad no repositório::A PaperCraft usa o motor do projeto, e ele precisa estar no GitHub ao lado dela. Não encontrei:$falta. Envie o projeto completo (o CMakeLists.txt e as pastas src, qml, tests, third_party, branding, docs, tools, scripts, android e ios, junto com a PaperCraft) e rode de novo."
+            exit 1
+          fi
+          echo "O projeto está completo: a PaperCraft pode ser compilada."
+      - name: Todo texto da interface tem tradução nos nove idiomas
+        run: python3 scripts/traducoes.py
+
+  # ------------------------------------------------------------------------------------------------ Linux: testes e AppImage
+  linux:
+    needs: conferir
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.alvo == 'todos' || inputs.alvo == 'linux' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências de quem compila
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
+            qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window \
+            qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtqml qml6-module-qtqml-workerscript \
+            qml6-module-qttest qt6-base-private-dev fonts-dejavu-core libgl-dev libvulkan-dev \
+            qt6-multimedia-dev qt6-image-formats-plugins qml6-module-qtquick-dialogs qml6-module-qtquick-controls \
+            qml6-module-qtquick-templates qml6-module-qt-labs-folderlistmodel \
+            libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev \
+            ffmpeg squashfs-tools wget file
+      - name: Compilar
+        run: |
+          cmake -S PaperCraft -B build-papercraft -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-papercraft
+      - name: Testes (os de interface do projeto com as telas novas, os da PaperCraft, a abertura e o autoteste)
+        run: |
+          ctest --test-dir build-papercraft --output-on-failure && exit 0
+          echo "===== RESUMO DAS FALHAS (copie daqui) ====="
+          # cada falha com as linhas seguintes, até a posição no código: é nelas que o motivo aparece (repetidas contam uma vez).
+          # Quando o programa cai: o último teste que passou, o que estava rodando e a pilha de chamadas.
+          awk '/^(FAIL|XPASS|QFATAL)/ { n = 14 }
+               /^PASS/ { passou = $0 }
+               /Received signal [0-9]/ { n = 45; print "O PROGRAMA CAIU. Último teste que passou: " passou }
+               n > 0 { if ($0 != anterior) { print; n-- } if (/Loc:|failure location/) n = 0; anterior = $0; next }
+               /Test Failed|Timeout/' build-papercraft/Testing/Temporary/LastTest.log | head -n 160
+          exit 1
+      - name: Gerar o AppImage
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: bash PaperCraft/scripts/build-appimage.sh
+      - name: Teste de aceitação do AppImage (container Ubuntu 24.04 sem Qt; só tela virtual e Mesa)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          docker run --rm -v "$PWD/dist:/dist" -e APPIMAGE_EXTRACT_AND_RUN=1 ubuntu:24.04 sh -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libgl1 >/dev/null &&
+            (Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &) && sleep 3 &&
+            DISPLAY=:99 /dist/FlipPad-PaperCraft-x86_64.AppImage --self-test /tmp/captura.png'
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        with: { name: PaperCraft-linux, path: dist/FlipPad-PaperCraft-x86_64.AppImage }
+
+  # ---------------------------------------------------------------------------------------------- Windows: testes e pacotes
+  windows:
+    needs: conferir
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.alvo == 'todos' || inputs.alvo == 'windows') }}
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Qt (com o módulo de voz, para ouvir o Tutorial)
+        id: qtvoz
+        continue-on-error: true
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: windows, target: desktop, arch: win64_msvc2019_64, modules: 'qtmultimedia qtimageformats qtspeech', cache: true }
+      - name: Qt sem o módulo de voz (só se ele não puder ser baixado; o resto do aplicativo é igual)
+        if: ${{ steps.qtvoz.outcome == 'failure' }}
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: windows, target: desktop, arch: win64_msvc2019_64, modules: 'qtmultimedia qtimageformats', cache: true }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: FFmpeg LGPL (bibliotecas compartilhadas) para a exportação de vídeo
+        shell: pwsh
+        run: |
+          $zip = "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dist
+          $root = (Get-ChildItem ffmpeg-dist -Directory | Select-Object -First 1).FullName
+          "FFMPEG_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Garantir o Ninja
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+      - name: Compilar
+        shell: pwsh
+        env:
+          CC: cl
+          CXX: cl
+        run: |
+          cmake -S PaperCraft -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DPAPERCRAFT_BUILD_TOOLS=OFF "-DFFMPEG_ROOT=$env:FFMPEG_ROOT"
+          if ($LASTEXITCODE -ne 0) { throw "falha ao configurar o CMake (código $LASTEXITCODE)" }
+          cmake --build build -- -k 0 2>&1 | Tee-Object -FilePath build-log.txt
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '===== RESUMO DOS ERROS (copie daqui) ====='
+            Select-String -Path build-log.txt -Pattern 'error|FAILED' | Select-Object -First 40 | ForEach-Object { Write-Host $_.Line }
+            throw "falha ao compilar (código $LASTEXITCODE)"
+          }
+          $exe = Get-ChildItem build -Recurse -Filter flippad_papercraft.exe | Select-Object -First 1
+          if (-not $exe) { throw 'a compilação terminou, mas não gerou flippad_papercraft.exe' }
+          "EXE_PATH=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Reunir tudo numa pasta (Qt + QML + FFmpeg + runtime do Visual C++)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/PaperCraft | Out-Null
+          Copy-Item $env:EXE_PATH dist/PaperCraft/
+          windeployqt --release --qmldir build/qml --no-translations --no-system-d3d-compiler --no-opengl-sw dist/PaperCraft/flippad_papercraft.exe
+          Copy-Item (Join-Path $env:FFMPEG_ROOT 'bin/*.dll') dist/PaperCraft/
+          Copy-Item (Join-Path $env:FFMPEG_ROOT 'LICENSE.txt') dist/PaperCraft/FFmpeg-LICENSE.txt -ErrorAction SilentlyContinue
+          Copy-Item (Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT/*.dll') dist/PaperCraft/
+          $faltando = @('flippad_papercraft.exe', 'Qt6Core.dll', 'Qt6Quick.dll', 'platforms/qwindows.dll', 'qml/QtQuick/Layouts',
+                        'qml/QtQuick/Window', 'qml/QtQuick/Dialogs', 'Qt6Multimedia.dll', 'imageformats/qtiff.dll', 'imageformats/qjpeg.dll',
+                        'vcruntime140.dll', 'msvcp140.dll') | Where-Object { -not (Test-Path "dist/PaperCraft/$_") }
+          if ($faltando) { throw "faltam no pacote: $($faltando -join ', ')" }
+      - name: Teste de aceitação (PATH sem Qt nem Visual Studio, Qt Quick em software)
+        shell: cmd
+        run: |
+          set PATH=C:\Windows\System32;C:\Windows
+          set QT_QUICK_BACKEND=software
+          start /wait "" dist\PaperCraft\flippad_papercraft.exe --self-test dist\captura.png
+          if errorlevel 1 exit /b 1
+      - name: Testes
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:FFMPEG_ROOT\bin;$env:PATH"   # os testes rodam na pasta da compilação
+          ctest --test-dir build --output-on-failure
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '===== RESUMO DAS FALHAS (copie daqui) ====='
+            # cada falha com as linhas seguintes, até a posição no código: é nelas que o motivo aparece (repetidas contam uma vez).
+            # Quando o programa cai: o último teste que passou, o que estava rodando e a pilha de chamadas.
+            $n = 0; $anterior = ''; $passou = ''
+            Get-Content build/Testing/Temporary/LastTest.log -Encoding utf8 | ForEach-Object {
+              if ($_ -match '^(FAIL|XPASS|QFATAL)') { $n = 14 }
+              elseif ($_ -match '^PASS') { $passou = $_ }
+              elseif ($_ -match 'A crash occurred in') { $n = 45; "O PROGRAMA CAIU. Último teste que passou: $passou" }
+              if ($n -gt 0) {
+                if ($_ -ne $anterior -and $_ -notmatch 'Unable to obtain symbol') { $_; $n-- }
+                if ($_ -match 'Loc:|failure location') { $n = 0 }
+              } elseif ($_ -match 'Test Failed|Timeout') { $_ }
+              $anterior = $_
+            } | Select-Object -First 160 | ForEach-Object { Write-Host $_ }
+            throw "testes falharam"
+          }
+      - name: Gerar os pacotes (pasta completa em .zip e .exe portátil)
+        if: ${{ !cancelled() && hashFiles('dist/PaperCraft/flippad_papercraft.exe') != '' }}
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\PaperCraft\* -DestinationPath FlipPad-PaperCraft-windows-x64-pasta.zip
+          choco install nsis -y --no-progress
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DSRC=$PWD\dist\PaperCraft" "/DOUTFILE=$PWD\FlipPad-PaperCraft-windows-x64-portatil.exe" "/DVERSION=${{ github.run_number }}" "/DICON=$PWD\branding\gerado\windows\flippad.ico" PaperCraft\scripts\windows-portable.nsi
+          if ($LASTEXITCODE -ne 0) { throw "o NSIS falhou (código $LASTEXITCODE)" }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: PaperCraft-windows
+          if-no-files-found: ignore
+          path: |
+            FlipPad-PaperCraft-windows-x64-portatil.exe
+            FlipPad-PaperCraft-windows-x64-pasta.zip
+            dist/captura.png
+
+  # ------------------------------------------------------------------------------------------------ Android: APK de celular
+  android:
+    needs: conferir
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.alvo == 'todos' || inputs.alvo == 'android') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: SDK e NDK compatíveis com o Qt 6.5 (os mesmos do workflow Pacotes)
+        run: |
+          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653" > /dev/null
+          # o androiddeployqt usa a plataforma MAIS NOVA instalada: fica só a 33, que o Qt 6.5.3 lê
+          find "$ANDROID_SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -name 'android-*' ! -name 'android-33' -exec rm -rf {} +
+          find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 ! -name '33.0.2' -exec rm -rf {} +
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+      - name: Qt para o computador (ferramentas da compilação cruzada)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: desktop, arch: gcc_64, dir: '${{ runner.temp }}/qt-host', cache: true }
+      - name: Qt para Android, com o módulo de voz
+        id: qtvoz
+        continue-on-error: true
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: android, arch: android_arm64_v8a, dir: '${{ runner.temp }}/qt-android', modules: 'qtmultimedia qtimageformats qtspeech', cache: true }
+      - name: Qt para Android, sem o módulo de voz (só se ele não puder ser baixado)
+        if: ${{ steps.qtvoz.outcome == 'failure' }}
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: android, arch: android_arm64_v8a, dir: '${{ runner.temp }}/qt-android', modules: 'qtmultimedia qtimageformats', cache: true }
+      - name: Chave de assinatura (use o segredo ANDROID_KEYSTORE_BASE64 para que as atualizações sejam aceitas)
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > flippad.jks
+            echo "QT_ANDROID_KEYSTORE_STORE_PASS=${{ secrets.ANDROID_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore flippad.jks -alias flippad -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass flippad-ci -keypass flippad-ci -dname "CN=FlipPad"
+            echo "QT_ANDROID_KEYSTORE_STORE_PASS=flippad-ci" >> "$GITHUB_ENV"
+          fi
+          echo "QT_ANDROID_KEYSTORE_PATH=$PWD/flippad.jks" >> "$GITHUB_ENV"
+          echo "QT_ANDROID_KEYSTORE_ALIAS=flippad" >> "$GITHUB_ENV"
+      - name: Compilar o APK assinado
+        run: |
+          QT_ANDROID=$(ls -d ${{ runner.temp }}/qt-android/Qt/6.5.3/android_arm64_v8a)
+          QT_HOST=$(ls -d ${{ runner.temp }}/qt-host/Qt/6.5.3/gcc_64)
+          # o identificador do aplicativo: a variável FLIPPAD_APP_ID do repositório (Settings > Secrets and variables > Actions >
+          # Variables), a definir antes da primeira publicação; sem ela, vale o de desenvolvimento
+          "$QT_ANDROID/bin/qt-cmake" -S PaperCraft -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DPAPERCRAFT_APP_ID="${{ vars.FLIPPAD_APP_ID }}" \
+            -DQT_HOST_PATH="$QT_HOST" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DQT_ANDROID_SIGN_APK=ON -DPAPERCRAFT_BUILD_TESTS=OFF -DPAPERCRAFT_BUILD_TOOLS=OFF -DFLIPPAD_WITH_FFMPEG=OFF
+          set +e
+          # só o APK desta versão (o alvo "apk" geral incluiria o do aplicativo atual)
+          cmake --build build-android --target flippad_papercraft_make_apk 2>&1 | tee build-log.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "===== RESUMO DOS ERROS (copie daqui) ====="
+            grep -niE "error|failed|cannot|invalid|not found|doesn't|should not|what went wrong" build-log.txt | head -n 40
+            echo "----- últimas linhas do registro -----"
+            tail -n 30 build-log.txt
+            exit "$status"
+          fi
+          APK="$(find build-android -name '*release*signed*.apk' | head -n1)"
+          [ -n "$APK" ] || APK="$(find build-android -name '*.apk' | head -n1)"
+          echo "APK escolhido: $APK"; cp "$APK" FlipPad-PaperCraft-android.apk
+      - name: Conferir o APK (pacote, arquitetura, assinatura e módulos QML)
+        run: |
+          BT="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BT/aapt2" dump badging FlipPad-PaperCraft-android.apk | grep -E "^(package|native-code|sdkVersion|application-label)" | tee dados-apk.txt
+          ESPERADO="${{ vars.FLIPPAD_APP_ID }}"; ESPERADO="${ESPERADO:-org.qtproject.example.flippad_papercraft}"
+          grep -q "name='$ESPERADO'" dados-apk.txt || { echo "o nome do pacote não é $ESPERADO"; exit 1; }
+          "$BT/apksigner" verify --verbose FlipPad-PaperCraft-android.apk | head -n 4
+          unzip -l FlipPad-PaperCraft-android.apk | grep -oE "libqml_[A-Za-z0-9_]+" | sort -u | tee modulos-qml.txt
+          falta=0
+          for m in libqml_QtQuick_qtquick2plugin libqml_QtQuick_Layouts_; do
+            grep -q "$m" modulos-qml.txt || { echo "FALTA no APK: $m"; falta=1; }
+          done
+          grep -q "libqml_QtQuick_Dialogs_" modulos-qml.txt || echo "aviso: sem QtQuick.Dialogs (só o seletor de arquivos deixa de existir)"
+          exit $falta
+      - uses: actions/upload-artifact@v4
+        with: { name: PaperCraft-android, path: FlipPad-PaperCraft-android.apk }
+
+  # ----------------------------------------------------------------------- Android: a abertura de verdade, num emulador
+  emulador:
+    needs: conferir
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.alvo == 'todos' || inputs.alvo == 'emulador') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar o KVM (emulador acelerado)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: SDK e NDK compatíveis com o Qt 6.5
+        run: |
+          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653" > /dev/null
+          find "$ANDROID_SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -name 'android-*' ! -name 'android-33' -exec rm -rf {} +
+          find "$ANDROID_SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 ! -name '33.0.2' -exec rm -rf {} +
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/25.2.9519653" >> "$GITHUB_ENV"
+      - name: Qt para o computador (ferramentas da compilação cruzada)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: desktop, arch: gcc_64, dir: '${{ runner.temp }}/qt-host', cache: true }
+      - name: Qt para Android x86_64 (o do emulador), com o módulo de voz
+        id: qtvoz
+        continue-on-error: true
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: android, arch: android_x86_64, dir: '${{ runner.temp }}/qt-android', modules: 'qtmultimedia qtimageformats qtspeech', cache: true }
+      - name: Qt para Android x86_64 (o do emulador), sem o módulo de voz (só se ele não puder ser baixado)
+        if: ${{ steps.qtvoz.outcome == 'failure' }}
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: linux, target: android, arch: android_x86_64, dir: '${{ runner.temp }}/qt-android', modules: 'qtmultimedia qtimageformats', cache: true }
+      - name: Compilar o APK (Release, assinado com uma chave descartável)
+        run: |
+          keytool -genkeypair -keystore teste.jks -alias flippad -keyalg RSA -keysize 2048 -validity 1000 \
+            -storepass flippad-ci -keypass flippad-ci -dname "CN=FlipPad teste"
+          export QT_ANDROID_KEYSTORE_PATH="$PWD/teste.jks" QT_ANDROID_KEYSTORE_ALIAS=flippad QT_ANDROID_KEYSTORE_STORE_PASS=flippad-ci
+          QT_ANDROID=$(ls -d ${{ runner.temp }}/qt-android/Qt/6.5.3/android_x86_64)
+          QT_HOST=$(ls -d ${{ runner.temp }}/qt-host/Qt/6.5.3/gcc_64)
+          "$QT_ANDROID/bin/qt-cmake" -S PaperCraft -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DQT_ANDROID_SIGN_APK=ON -DPAPERCRAFT_BUILD_TESTS=OFF -DPAPERCRAFT_BUILD_TOOLS=OFF -DFLIPPAD_WITH_FFMPEG=OFF
+          set -o pipefail
+          cmake --build build-android --target flippad_papercraft_make_apk 2>&1 | tail -n 60
+          APK="$(find build-android -name '*release*signed*.apk' | head -n1)"
+          [ -n "$APK" ] || APK="$(find build-android -name '*.apk' | head -n1)"
+          echo "APK: $APK"; cp "$APK" FlipPad-PaperCraft-x86_64.apk
+      - name: Abrir no emulador (abertura até o Teatro; depois o editor com a montagem)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash PaperCraft/scripts/android-emulador-abertura.sh FlipPad-PaperCraft-x86_64.apk 240
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: PaperCraft-abertura-android, path: abertura-papercraft/ }
+
+  # --------------------------------------------------------------------------- iOS: compila para o Simulador (sem conta Apple)
+  ios:
+    needs: conferir
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.alvo == 'todos' || inputs.alvo == 'ios') }}
+    runs-on: macos-15      # a macos-14 foi aposentada pelo GitHub em novembro de 2026
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 16.4 (iOS 18, até onde vai o Qt 6.5)
+        run: |
+          if [ -d /Applications/Xcode_16.4.app ]; then sudo xcode-select -s /Applications/Xcode_16.4.app; fi
+          xcodebuild -version
+          echo "SDK do Simulador: iOS $(xcrun --sdk iphonesimulator --show-sdk-version)"
+      - name: Qt para o Mac (ferramentas)
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: mac, target: desktop, arch: clang_64, dir: '${{ runner.temp }}/qt-host', cache: true }
+      - name: Qt para iOS
+        uses: jurplel/install-qt-action@v4
+        with: { version: '6.5.3', host: mac, target: ios, dir: '${{ runner.temp }}/qt-ios', modules: 'qtmultimedia qtimageformats', cache: true }
+      - name: Gerar o projeto Xcode e compilar para o Simulador
+        run: |
+          QT_IOS=$(ls -d ${{ runner.temp }}/qt-ios/Qt/6.5.3/ios)
+          QT_HOST=$(ls -d ${{ runner.temp }}/qt-host/Qt/6.5.3/macos)
+          # as bibliotecas do Qt 6.5 para o Simulador são x86_64 (doc.qt.io/qt-6.5/ios.html); as arm64 são de aparelho
+          "$QT_IOS/bin/qt-cmake" -S PaperCraft -B build-ios -G Xcode -DQT_HOST_PATH="$QT_HOST" \
+            -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DPAPERCRAFT_BUILD_TESTS=OFF -DPAPERCRAFT_BUILD_TOOLS=OFF -DFLIPPAD_WITH_FFMPEG=OFF
+          status=0
+          cmake --build build-ios --config Release --target flippad_papercraft -- CODE_SIGNING_ALLOWED=NO > build-log.txt 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "===== RESUMO DOS ERROS (copie daqui) ====="
+            grep -nE "error:|Undefined symbols|symbol\(s\) not found|framework not found|library not found|BUILD FAILED" build-log.txt | head -n 40
+            echo "----- últimas linhas do registro -----"
+            tail -n 40 build-log.txt
+            exit "$status"
+          fi
+          APP="$(find build-ios -type d -name flippad_papercraft.app | head -n1)"
+          [ -n "$APP" ] || { echo "a compilação terminou, mas não gerou o aplicativo"; tail -n 40 build-log.txt; exit 1; }
+          echo "aplicativo: $APP ($(du -sh "$APP" | cut -f1), $(lipo -archs "$APP/flippad_papercraft"))"

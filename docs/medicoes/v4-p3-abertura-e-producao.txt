@@ -1,0 +1,13 @@
+# Mega Update, Parte 3 — medições (Release, 14/12/2026; 2 núcleos Intel Xeon (VM), sem GPU, offscreen, Qt 6.4.2)
+
+## Abertura: tempo de desenho de cada quadro (flippad_marca --medir-aberturas)
+# entrada 1,2 s + 1 s de espera + final 1,1 s, a 30 quadros por segundo
+1080x1920 abertura quadros= 99 p50= 10.72 ms p95= 14.10 ms max= 33.20 ms
+1920x1080 abertura quadros= 99 p50=  8.48 ms p95= 10.87 ms max= 11.03 ms
+ 390x844  abertura quadros= 99 p50=  4.70 ms p95=  6.02 ms max=  6.11 ms
+
+## Teste de produção (build-rel/tests/tst_production; com FFmpeg: vídeo como camada e MP4 com áudio)
+# compor todos = os 71 quadros pela primeira vez (cache frio), com desfoque com chaves, pulso, contorno, grão de filme e textura de papel
+# exportar = GIF + sequência PNG + MP4 com áudio (o MP4 é relido e conferido pela própria exportação)
+QINFO  : TstProduction::aRealProjectSurvivesUndoReopenAndExport() produção: 71 quadros x 9 camadas, 96 traços | montar 160 ms | compor todos 1908 ms | desfazer+refazer (105 passos) 1982 ms | salvar+reabrir 1921 ms (126 KB) | exportar 6559 ms
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 12537ms

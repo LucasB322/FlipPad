@@ -1,0 +1,2 @@
+I salvar: thread da interface paga só a foto = 0.00 ms | gravar por fluxo (outra thread) 94 ms, pico de RSS +0 MiB (ok) | método anterior (árvore JSON, bloqueava a interface) 387 ms, pico +92 MiB | arquivo 27.8 MiB
+I abrir: ler+validar (outra thread) 272 ms, pico +28 MiB | montar o documento (thread da interface) 0.9 ms (ok)

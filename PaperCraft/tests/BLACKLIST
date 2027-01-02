@@ -1,0 +1,12 @@
+# Testes de interface do projeto atual (tests/tst_ui.cpp) que não se aplicam à versão PaperCraft: rodam, mas o resultado
+# deles não conta. São dois.
+#
+# O protótipo 3D do editor (a tela de aprovação, aberta por Ajustes) não existe aqui: a PaperCraft é o editor feito a
+# partir dele. O teste procura o botão que abria o protótipo.
+[thePrototype3DOpensFromSettingsWithoutWarningsAndCloses]
+*
+# No fim, este teste puxa a borda do painel de camadas com a janela de Ajustes aberta POR CIMA dela. Na versão atual o
+# toque atravessa as janelas; nesta elas são sólidas (SolidPiece), e o arraste não chega. O mesmo roteiro, fechando os
+# Ajustes antes, está em tst_papercraft (leftHandedModeAndResizableLayers).
+[leftHandedPutsTheToolsOnTheOtherSideAndTheLayersPanelCanBeResized]
+*

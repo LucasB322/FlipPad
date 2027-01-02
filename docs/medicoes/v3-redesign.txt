@@ -1,0 +1,31 @@
+FlipPad 3D V.3 — redesign (ateliê, Teatro, aberturas): medições
+Data: 2026-12-08. Máquina: Intel Xeon, 2 núcleos, 8 GB, Ubuntu 24.04, Qt 6.4.2, compilação Debug (QPainter do Qt é a biblioteca do sistema, otimizada; o código do FlipPad está sem otimização).
+CMAKE_BUILD_TYPE:STRING=Debug
+
+1) Fundo do canvas por repintura (QPainter em QImage; 119 repetições após gerar as texturas):
+   comando: build/tools/flippad_marca --medir-mesa
+   1280x720  fundo antigo p50= 0.85 p95= 1.33 ms | ateliê p50= 1.14 p95= 1.39 ms
+   1920x1080 fundo antigo p50= 2.18 p95= 2.46 ms | ateliê p50= 2.01 p95= 2.13 ms
+   2560x1600 fundo antigo p50= 3.09 p95= 4.40 ms | ateliê p50= 2.20 p95= 2.82 ms
+
+2) Aberturas: tempo de desenho de cada quadro a 30 fps (progresso medido e indeterminado alternados):
+   comando: build/tools/flippad_marca --medir-aberturas
+   1080x1920 A estrela desenhada    quadros= 90 p50=  4.17 ms p95=  9.58 ms max= 18.35 ms
+   1080x1920 Flipbook mágico       quadros=120 p50=  3.81 ms p95= 13.12 ms max= 70.41 ms
+   1080x1920 A estrela no espaço   quadros=120 p50=  8.28 ms p95= 13.28 ms max= 23.74 ms
+   1080x1920 A paleta de tinta      quadros= 90 p50=  5.95 ms p95= 12.65 ms max= 13.57 ms
+   1080x1920 Pixel art retrô       quadros=150 p50=  2.17 ms p95= 12.48 ms max= 13.78 ms
+   1920x1080 A estrela desenhada    quadros= 90 p50=  2.97 ms p95=  6.23 ms max=  6.43 ms
+   1920x1080 Flipbook mágico       quadros=120 p50=  2.86 ms p95=  9.13 ms max= 11.77 ms
+   1920x1080 A estrela no espaço   quadros=120 p50=  7.10 ms p95= 10.01 ms max= 10.36 ms
+   1920x1080 A paleta de tinta      quadros= 90 p50=  3.68 ms p95= 10.98 ms max= 12.15 ms
+   1920x1080 Pixel art retrô       quadros=150 p50=  1.76 ms p95=  7.69 ms max=  9.26 ms
+    390x844  A estrela desenhada    quadros= 90 p50=  1.75 ms p95=  4.07 ms max=  4.16 ms
+    390x844  Flipbook mágico       quadros=120 p50=  1.61 ms p95=  5.08 ms max=  5.80 ms
+    390x844  A estrela no espaço   quadros=120 p50=  4.60 ms p95=  5.52 ms max=  6.85 ms
+    390x844  A paleta de tinta      quadros= 90 p50=  2.01 ms p95=  5.63 ms max=  7.88 ms
+    390x844  Pixel art retrô       quadros=150 p50=  1.09 ms p95=  4.58 ms max=  5.52 ms
+
+Observações:
+- Medidas de CPU nesta máquina; celulares podem ser várias vezes mais lentos. Nada foi medido em aparelho real.
+- O primeiro quadro de cada abertura inclui gerar a textura (madeira/papel) uma única vez (o 'max' alto do Flipbook).

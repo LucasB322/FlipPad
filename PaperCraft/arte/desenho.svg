@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FlipPad: Tutorial, Desenho e brushes. Gerado por PaperCraft/arte/fonte/desenhar.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <path d="M17.7 38.9L97.5 33.3C100.8 33.1 103.6 35.6 103.9 38.9L108.9 110.7C109.1 114 106.6 116.9 103.3 117.1L23.5 122.7C20.2 122.9 17.4 120.4 17.1 117.1L12.1 45.3C11.9 42 14.4 39.1 17.7 38.9Z" fill="#3A220A" opacity="0.2"/>
+  <path d="M12.7 33.1L92.5 27.6C95.8 27.3 98.6 29.8 98.9 33.1L103.9 105C104.1 108.3 101.6 111.1 98.3 111.4L18.5 116.9C15.2 117.2 12.4 114.7 12.1 111.4L7.1 39.5C6.9 36.2 9.4 33.4 12.7 33.1Z" fill="#ABA69B"/>
+  <path d="M12.4 32.3L92.2 26.7C95.5 26.5 98.3 29 98.6 32.3L103.6 104.1C103.8 107.4 101.3 110.3 98 110.5L18.2 116.1C14.9 116.3 12.1 113.8 11.8 110.5L6.8 38.7C6.6 35.4 9.1 32.5 12.4 32.3Z" fill="#ABA69B"/>
+  <path d="M12.1 31.4L91.9 25.9C95.2 25.6 98 28.1 98.3 31.4L103.3 103.3C103.5 106.6 101 109.4 97.7 109.7L17.9 115.2C14.6 115.5 11.8 113 11.5 109.7L6.5 37.8C6.3 34.5 8.8 31.7 12.1 31.4Z" fill="#ABA69B"/>
+  <path d="M11.8 30.6L91.6 25C94.9 24.8 97.7 27.3 98 30.6L103 102.4C103.2 105.7 100.7 108.6 97.4 108.8L17.6 114.4C14.3 114.6 11.5 112.1 11.2 108.8L6.2 37C6 33.7 8.5 30.8 11.8 30.6Z" fill="#ABA69B"/>
+  <path d="M11.5 29.7L91.3 24.2C94.6 23.9 97.4 26.4 97.7 29.7L102.7 101.6C102.9 104.9 100.4 107.7 97.1 108L17.3 113.5C14 113.8 11.2 111.3 10.9 108L5.9 36.1C5.7 32.8 8.2 30 11.5 29.7Z" fill="#ABA69B"/>
+  <path d="M11.2 28.9L91 23.3C94.3 23.1 97.1 25.6 97.4 28.9L102.4 100.7C102.6 104 100.1 106.9 96.8 107.1L17 112.7C13.7 112.9 10.9 110.4 10.6 107.1L5.6 35.3C5.4 32 7.9 29.1 11.2 28.9Z" fill="#FBF4E4"/>
+  <path d="M11.2 28.9L91 23.3C94.3 23.1 97.1 25.6 97.4 28.9L102.4 100.7C102.6 104 100.1 106.9 96.8 107.1L17 112.7C13.7 112.9 10.9 110.4 10.6 107.1L5.6 35.3C5.4 32 7.9 29.1 11.2 28.9Z" fill="none" stroke="#FDF9F0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+  <path d="M22 88C30 60 42 58 48 72C54 86 64 84 72 66" fill="none" stroke="#4A86C5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M26 98C46 92 68 94 86 88" fill="none" stroke="#EFA6B8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M67.4 83.5L73.4 66.5L113.4 23.5L126.4 35.5L85.4 78.5Z" fill="#3A220A" opacity="0.2"/>
+  <path d="M61.8 77.1L67.8 60.1L107.8 17.1L120.8 29.1L79.8 72.1Z" fill="#A58733"/>
+  <path d="M61.5 76.2L67.5 59.2L107.5 16.2L120.5 28.2L79.5 71.2Z" fill="#A58733"/>
+  <path d="M61.2 75.4L67.2 58.4L107.2 15.4L120.2 27.4L79.2 70.4Z" fill="#A58733"/>
+  <path d="M60.9 74.5L66.9 57.5L106.9 14.6L119.9 26.6L78.9 69.5Z" fill="#A58733"/>
+  <path d="M60.6 73.7L66.6 56.7L106.6 13.7L119.6 25.7L78.6 68.7Z" fill="#A58733"/>
+  <path d="M60.3 72.8L66.3 55.9L106.3 12.8L119.3 24.9L78.3 67.8Z" fill="#A58733"/>
+  <path d="M60 72L66 55L106 12L119 24L78 67Z" fill="#F2C64B"/>
+  <path d="M60 72L66 55L106 12L119 24L78 67Z" fill="none" stroke="#F8E09C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+  <path d="M60 72L66 55L78 67Z" fill="#EBCB9A"/>
+  <path d="M60 72L62.6 64.6L67.8 69.4Z" fill="#3E342A"/>
+  <path d="M97 21.5L110 33.5" fill="none" stroke="#91772D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M107.5 16.2L113.5 9.2L126.5 21.2L120.5 28.2Z" fill="#A3717D"/>
+  <path d="M107.2 15.4L113.2 8.4L126.2 20.4L120.2 27.4Z" fill="#A3717D"/>
+  <path d="M106.9 14.6L112.9 7.5L125.9 19.6L119.9 26.6Z" fill="#A3717D"/>
+  <path d="M106.6 13.7L112.6 6.7L125.6 18.7L119.6 25.7Z" fill="#A3717D"/>
+  <path d="M106.3 12.8L112.3 5.8L125.3 17.9L119.3 24.9Z" fill="#A3717D"/>
+  <path d="M106 12L112 5L125 17L119 24Z" fill="#EFA6B8"/>
+  <path d="M106 12L112 5L125 17L119 24Z" fill="none" stroke="#F6CED8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+</svg>

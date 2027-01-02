@@ -1,0 +1,33 @@
+Mega Update, Parte 1 — vídeo como camada (bench_stress --video-probe), medido em 13/12/2026.
+Máquina: Intel Xeon, 2 núcleos, sem GPU | Qt 6.4.2 | FFmpeg 6.1 (libavcodec 60.31) | build Release | offscreen/software.
+Projeto 1920x1080 a 24 fps; vídeos 1920x1080 H.264 (x264 veryfast, crf 23), 10 s a 30 fps, sem áudio.
+Cada número é o tempo de compor UM quadro do flipbook na thread da interface (decodificar + converter + compor).
+
+ANTES de guardar os quadros recentes (cada passo para trás buscava no quadro-chave anterior):
+== quadro-chave a cada 1 s (gop30)
+V em ordem (tocar, 1ª passada): média 6.39 · p50 5.78 · p95 8.62 · máx 34.30 ms
+V para trás, quadro a quadro:   média 45.22 · p50 45.48 · p95 63.88 · máx 71.81 ms
+V pulando (agulha arrastada):   média 38.05 · p50 35.29 · p95 66.98 · máx 98.74 ms
+== quadro-chave a cada 10 s (gop300)
+V em ordem (tocar, 1ª passada): média 5.92 · p50 5.37 · p95 8.31 · máx 32.43 ms
+V para trás, quadro a quadro:   média 580.46 · p50 579.67 · p95 601.77 · máx 645.03 ms
+V pulando (agulha arrastada):   média 242.38 · p50 224.97 · p95 470.07 · máx 497.93 ms
+
+DEPOIS (até ~96 MB de quadros decodificados guardados por vídeo; pular para a frente só busca se houver um quadro-chave
+mais de 1 s adiante do último decodificado):
+== gop30
+V abrir (ler o arquivo + cabeçalho): 21.3 ms | vídeo MP4 1920 × 1080, 10,00 s, 30.00 fps, sem áudio
+V colocar (camada + quadros, sem decodificar): 0.9 ms, 240 quadros
+V em ordem (tocar, 1ª passada): média 6.62 · p50 6.26 · p95 9.08 · máx 34.99 ms
+V para trás, quadro a quadro:   média 5.89 · p50 3.29 · p95 3.81 · máx 65.17 ms
+V pulando (agulha arrastada):   média 38.54 · p50 35.45 · p95 73.56 · máx 100.03 ms
+== gop300
+V abrir (ler o arquivo + cabeçalho): 20.0 ms | vídeo MP4 1920 × 1080, 10,00 s, 30.00 fps, sem áudio
+V colocar (camada + quadros, sem decodificar): 0.9 ms, 240 quadros
+V em ordem (tocar, 1ª passada): média 6.50 · p50 6.03 · p95 8.90 · máx 34.73 ms
+V para trás, quadro a quadro:   média 21.64 · p50 4.00 · p95 4.78 · máx 430.38 ms
+V pulando (agulha arrastada):   média 146.93 · p50 175.46 · p95 244.31 · máx 461.51 ms
+
+Leitura: tocar em ordem cabe com folga em 24 fps (41,7 ms por quadro). Voltar quadro a quadro custa uma busca a cada
+~30 quadros de 1080p (o que cabe em 96 MB). Arrastar a agulha num vídeo com quadros-chave raros (comum em celulares em
+modo "economia") ainda engasga: até ~0,5 s por quadro novo. Não medido: 4K, HEVC, aparelhos reais, GPU.

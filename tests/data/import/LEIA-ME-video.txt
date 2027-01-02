@@ -1,0 +1,16 @@
+Vídeos de teste (tst_video), gerados com o ffmpeg 6.1 — conteúdo sintético, sem direitos de terceiros.
+
+video-frames.mp4: 64 x 48, 10 fps, 2 s (20 quadros, MPEG-4 Part 2). O quadro n é um cinza liso com Y = 20 + 10·n
+(faixa de vídeo). Áudio AAC mono 44,1 kHz: mudo nos primeiros 0,5 s, depois 440 Hz.
+
+  ffmpeg -f lavfi -i "color=c=black:s=64x48:r=10:d=2,format=yuv420p,geq=lum='20+10*N':cb=128:cr=128" \
+    -f lavfi -i "aevalsrc='if(gte(t\,0.5)\,0.5*sin(2*PI*440*t)\,0)':s=44100:d=2" \
+    -c:v mpeg4 -q:v 2 -g 5 -bf 0 -c:a aac -b:a 48k -ac 1 -movflags +faststart -map_metadata -1 \
+    -fflags +bitexact -flags:v +bitexact -flags:a +bitexact video-frames.mp4
+
+video-rotated.mov: 32 x 16 (metade esquerda vermelha, direita azul), 5 quadros, sem áudio, com a rotação "90°" de
+celular gravada no arquivo (matriz de exibição). O ffmpeg mostra em pé, 16 x 32, azul em cima.
+
+  ffmpeg -f lavfi -i "color=c=red:s=16x16:r=5:d=1[l];color=c=blue:s=16x16:r=5:d=1[r];[l][r]hstack,format=yuv420p" \
+    -c:v mpeg4 -q:v 2 -map_metadata -1 -fflags +bitexact -flags:v +bitexact plain.mov
+  ffmpeg -display_rotation 90 -i plain.mov -c copy -map_metadata -1 -fflags +bitexact video-rotated.mov

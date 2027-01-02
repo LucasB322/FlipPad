@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FlipPad: Configurações, Tutorial. Gerado por PaperCraft/arte/fonte/desenhar.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <path d="M19.2 38.5L71.2 38.5L123.2 38.5L123.2 116.5L71.2 116.5L19.2 116.5Z" fill="#3A220A" opacity="0.2"/>
+  <path d="M12.4 30.8L64.4 30.8L116.4 30.8L116.4 108.8L64.4 108.8L12.4 108.8Z" fill="#325B86"/>
+  <path d="M12.1 29.9L64.1 29.9L116.1 29.9L116.1 108L64.1 108L12.1 108Z" fill="#325B86"/>
+  <path d="M11.8 29.1L63.8 29.1L115.8 29.1L115.8 107.1L63.8 107.1L11.8 107.1Z" fill="#325B86"/>
+  <path d="M11.5 28.2L63.5 28.2L115.5 28.2L115.5 106.2L63.5 106.2L11.5 106.2Z" fill="#325B86"/>
+  <path d="M11.2 27.4L63.2 27.4L115.2 27.4L115.2 105.4L63.2 105.4L11.2 105.4Z" fill="#325B86"/>
+  <path d="M10.9 26.6L62.9 26.6L114.9 26.6L114.9 104.5L62.9 104.5L10.9 104.5Z" fill="#325B86"/>
+  <path d="M10.6 25.7L62.6 25.7L114.6 25.7L114.6 103.7L62.6 103.7L10.6 103.7Z" fill="#325B86"/>
+  <path d="M10.3 24.9L62.3 24.9L114.3 24.9L114.3 102.8L62.3 102.8L10.3 102.8Z" fill="#325B86"/>
+  <path d="M10 24L62 24L114 24L114 102L62 102L10 102Z" fill="#4A86C5"/>
+  <path d="M10 24L62 24L114 24L114 102L62 102L10 102Z" fill="none" stroke="#9BBCDF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+  <path d="M16.9 20.6C34.9 14.6 52.9 16.6 62.9 24.6L62.9 96.5C52.9 89.5 34.9 88.5 16.9 93.5Z" fill="#ABA69B"/>
+  <path d="M16.6 19.7C34.6 13.7 52.6 15.7 62.6 23.7L62.6 95.7C52.6 88.7 34.6 87.7 16.6 92.7Z" fill="#ABA69B"/>
+  <path d="M16.3 18.9C34.3 12.8 52.3 14.8 62.3 22.9L62.3 94.8C52.3 87.8 34.3 86.8 16.3 91.8Z" fill="#ABA69B"/>
+  <path d="M16 18C34 12 52 14 62 22L62 94C52 87 34 86 16 91Z" fill="#FBF4E4"/>
+  <path d="M16 18C34 12 52 14 62 22L62 94C52 87 34 86 16 91Z" fill="none" stroke="#FDF9F0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+  <path d="M108.9 20.6C90.9 14.6 72.9 16.6 62.9 24.6L62.9 96.5C72.9 89.5 90.9 88.5 108.9 93.5Z" fill="#A5A196"/>
+  <path d="M108.6 19.7C90.6 13.7 72.6 15.7 62.6 23.7L62.6 95.7C72.6 88.7 90.6 87.7 108.6 92.7Z" fill="#A5A196"/>
+  <path d="M108.3 18.9C90.3 12.8 72.3 14.8 62.3 22.9L62.3 94.8C72.3 87.8 90.3 86.8 108.3 91.8Z" fill="#A5A196"/>
+  <path d="M108 18C90 12 72 14 62 22L62 94C72 87 90 86 108 91Z" fill="#F3EDDD"/>
+  <path d="M108 18C90 12 72 14 62 22L62 94C72 87 90 86 108 91Z" fill="none" stroke="#F8F5EC" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+  <path d="M24 33C34 29 45 30 54 35" fill="none" stroke="#A9CDF0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 45C34 41 45 42 54 47" fill="none" stroke="#A9CDF0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 57C34 53 45 54 54 59" fill="none" stroke="#A9CDF0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 69C34 65 45 66 54 71" fill="none" stroke="#A9CDF0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M92.5 41L97.7 52.8L110.6 54.1L101 62.8L103.7 75.4L92.5 68.9L81.3 75.4L84 62.8L74.4 54.1L87.3 52.8Z" fill="#3A220A" opacity="0.2"/>
+  <path d="M87.5 35.2L92.7 47L105.6 48.4L96 57L98.7 69.6L87.5 63.2L76.3 69.6L79 57L69.4 48.4L82.3 47Z" fill="#A58733"/>
+  <path d="M87.2 34.4L92.4 46.2L105.3 47.5L95.7 56.2L98.4 68.8L87.2 62.3L76 68.8L78.7 56.2L69.1 47.5L82 46.2Z" fill="#A58733"/>
+  <path d="M86.9 33.5L92.1 45.3L105 46.7L95.4 55.3L98.1 67.9L86.9 61.5L75.7 67.9L78.4 55.3L68.8 46.7L81.7 45.3Z" fill="#A58733"/>
+  <path d="M86.6 32.7L91.8 44.5L104.7 45.8L95.1 54.5L97.8 67.1L86.6 60.6L75.4 67.1L78.1 54.5L68.5 45.8L81.4 44.5Z" fill="#A58733"/>
+  <path d="M86.3 31.9L91.5 43.6L104.4 45L94.8 53.6L97.5 66.2L86.3 59.8L75.1 66.2L77.8 53.6L68.2 45L81.1 43.6Z" fill="#A58733"/>
+  <path d="M86 31L91.2 42.8L104.1 44.1L94.5 52.8L97.2 65.4L86 58.9L74.8 65.4L77.5 52.8L67.9 44.1L80.8 42.8Z" fill="#F2C64B"/>
+  <path d="M86 31L91.2 42.8L104.1 44.1L94.5 52.8L97.2 65.4L86 58.9L74.8 65.4L77.5 52.8L67.9 44.1L80.8 42.8Z" fill="none" stroke="#F8E09C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+  <path d="M70.9 16.6L82.9 14.6L82.9 42.5L76.9 36.5L70.9 44.5Z" fill="#944132"/>
+  <path d="M70.6 15.7L82.6 13.7L82.6 41.7L76.6 35.7L70.6 43.7Z" fill="#944132"/>
+  <path d="M70.3 14.8L82.3 12.8L82.3 40.9L76.3 34.9L70.3 42.9Z" fill="#944132"/>
+  <path d="M70 14L82 12L82 40L76 34L70 42Z" fill="#D9604A"/>
+  <path d="M70 14L82 12L82 40L76 34L70 42Z" fill="none" stroke="#EAA89B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+</svg>
